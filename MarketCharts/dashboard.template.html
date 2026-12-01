@@ -661,9 +661,9 @@
     <nav class="nav-tabs" id="nav-tabs">
       <button class="nav-tab active" data-view="all">全部图表</button>
       <button class="nav-tab" data-view="regime">1. 四维牛熊景气度</button>
-      <button class="nav-tab" data-view="industry">2. 行业融资</button>
+      <button class="nav-tab" data-view="industry">2. 行业+ETF融资</button>
       <button class="nav-tab" data-view="tech">3. 成长红利</button>
-      <button class="nav-tab" data-view="drawdown">4. 两融回撤</button>
+      <button class="nav-tab" data-view="drawdown">4. 融资回撤</button>
       <button class="nav-tab" data-view="turnover">5. 全A顶底温度计</button>
       <button class="nav-tab" data-view="chinext">6. 创业板顶底温度计</button>
     </nav>
@@ -682,7 +682,7 @@
       <div class="card-header">
         <div class="card-title-row">
           <div>
-            <h2>1. 创业板四维牛熊景气度仪表盘 <span style="font-size:12px;font-weight:600;color:#637381;">A-2.0</span>（趋势 + 两融水位 + 两融增速 + 换手热度）</h2>
+            <h2>1. 创业板四维牛熊景气度仪表盘 <span style="font-size:12px;font-weight:600;color:#637381;">A-3.0</span>（趋势 + 融资水位 + 多周期融资增速 + 换手热度）</h2>
             <span class="card-subtitle" id="sub-regime"></span>
           </div>
           <div class="btn-group">
@@ -714,8 +714,8 @@
         <summary>展开查看：四维景气度历次牛熊转换 / 预警 / 冰点触发明细（2016至今，严格无未来函数）与回测摘要</summary>
         <div id="regime-signal-table"></div>
         <div style="font-size:12px;color:#475569;line-height:1.7;margin-top:8px;">
-          <strong>模型版本 A-2.0（V2-2 混合快逃版）· 指标合成口径：</strong>趋势分(30%：创指vsMA60/MA120 + MA60斜率) + 两融回撤水位分(25%：-12%~0%) + 两融真实余额增速分(25%：20日/60日真实涨跌幅，剔除252日滚动高点伪信号) + 创业板换手热度分(20%：MA20水位 + MA5/MA20动量 + 天量峰后退潮扣分)。<br/>
-          <strong>状态切换规则：</strong>① <strong>天量提前预警（A-2.0新增）</strong>：本轮牛市内出现有效天量峰（换手MA5≥5.0%且MA20≥4.0%）后连续 <strong>≥95日未再创新高</strong>，提前进入「天量退潮预警」（锁一半利润、上膛快逃开关）；上膛期间一旦<strong>创指连续2日跌破MA60</strong> 或 <strong>5日景气分 &lt; 55</strong>，立即触发「天量破位转熊」提前清仓。② <strong>常规四维防线</strong>：牛市中 5日均分 &lt; 50 预警、10日均分 &lt; 36 确认转熊（守住无天量慢顶如2021年底）；熊市中满足四重冰点满5日进入<strong>左侧冰点筑底区</strong>；10日均分 ≥ 65 + 站上MA60 + 两融20日增速 &gt; 0 确认右侧熊转牛。2016–2026 严格无前视回测：两档空仓总收益 <strong>+113.4%</strong>（阶梯半仓 <strong>+90.1%</strong>，同期创指 -12.3%），11年仅10次牛熊切换。
+          <strong>模型版本 A-3.0（含ETF全市场纯融资版）· 指标合成口径：</strong>趋势分(30%：创指vsMA60/MA120 + MA60斜率) + 融资回撤水位分(25%：基于含ETF全市场纯融资余额 RZYE，剔除融券政策干扰，映射 -10%~0%) + 融资多周期增速分(25%：5日20% + 20日45% + 60日35%真实增速，兼顾政策/资金脉冲与中周期趋势) + 创业板换手热度分(20%：MA20水位 + MA5/MA20动量 + 天量峰后退潮扣分)。<br/>
+          <strong>状态切换规则：</strong>① <strong>天量提前预警</strong>：本轮牛市内出现有效天量峰（换手MA5≥5.0%且MA20≥4.0%）后连续 <strong>≥95日未再创新高</strong>，提前进入「天量退潮预警」（锁一半利润、上膛快逃开关）；上膛期间一旦<strong>创指连续2日跌破MA60</strong> 或 <strong>5日景气分 &lt; 55</strong>，立即触发「天量破位转熊」提前清仓。② <strong>常规四维防线与双均线确认</strong>：牛市中 5日均分 &lt; 48 预警、10日均分 &lt; 36 确认转熊；熊市中右侧转牛及解除预警需同时满足 <strong>10日均分 ≥ 65(解除60) + 创指站上MA60与MA120双均线 + 融资20日增速 &gt; 0</strong>（过滤熊市半山腰假反抽）。③ <strong>严格左侧冰点筑底 + 地板止损</strong>：深跌(≤-25%) + 融资充分出清(≤-12%且60日增速≤-2%) + 20日止血(≥-2.5%) + 持续地量(地量谷≥45日或MA5≤1.9%且5年分位≤18%)满5日进入<strong>冰点筑底区</strong>；若跌破入场前60日地板8%或20日融资再杀≤-5%则自动中止筑底。④ <strong>融资脉冲监测</strong>：熊市/筑底期单日全市场融资净买≥余额1.5%或5日增速≥3%时高亮提示试探信号。2016–2026 严格无前视 T+1 回测（含10bps交易成本）：阶梯仓(100/40/30/0)总收益 <strong>+120.2%</strong>（年化 +7.51%，最大回撤仅 <strong>-25.2%</strong>，Calmar 0.30，vs A-2.0 +76.8%/-32.2%、同期创指持有 +2.0%/-57.0%），11年仅10次重大牛熊切换。
         </div>
       </details>
     </section>
@@ -725,7 +725,7 @@
       <div class="card-header">
         <div class="card-title-row">
           <div>
-            <h2>2. 申万一级行业累计融资净买入</h2>
+            <h2>2. 申万一级行业及 ETF 累计融资净买入（全市场融资对齐）</h2>
             <span class="card-subtitle" id="sub-industry"></span>
           </div>
           <div class="btn-group">
@@ -744,7 +744,7 @@
           </div>
           <div class="btn-group" id="filter-industry">
             <span class="btn-label">行业筛选：</span>
-            <button class="btn" data-mode="all">全部(31)</button>
+            <button class="btn" data-mode="all">全部(32)</button>
             <button class="btn" data-mode="no-elec">隐藏「电子」</button>
             <button class="btn active" data-mode="top10">前10</button>
             <button class="btn" data-mode="bottom10">后10</button>
@@ -794,7 +794,7 @@
       <div class="card-header">
         <div class="card-title-row">
           <div>
-            <h2>4. 两融余额回撤、20日变化与创业板指</h2>
+            <h2>4. 全市场融资余额（含ETF）回撤、20日变化与创业板指</h2>
             <span class="card-subtitle" id="sub-drawdown"></span>
           </div>
           <div class="btn-group">
@@ -993,14 +993,17 @@
         const cls = ind.totalDailyNetBuy >= 0 ? "pos" : "neg";
         const topIn = ind.dailyRanking[0];
         const topOut = ind.dailyRanking[ind.dailyRanking.length - 1];
+        const etfNote = ind.etfBalance !== null && ind.etfBalance !== undefined
+          ? `<br/>行业 ${ind.stockBalance.toFixed(0)} 亿 + ETF非个股 ${ind.etfBalance.toFixed(0)} 亿（ETF日 ${signed(ind.etfDailyNetBuy)} 亿）`
+          : `<br/>最前：${topIn.name} ${signed(topIn.delta)} ｜ 最后：${topOut.name} ${signed(topOut.delta)}`;
         items.push({
           target: "industry",
-          title: "行业总融资余额",
+          title: "全市场融资余额（含ETF）",
           date: ind.latestDate,
           main: ind.totalBalance ? `${ind.totalBalance.toFixed(2)} 亿元` : "—",
-          sub: `当日净买入 <strong class="${cls}">${signed(ind.totalDailyNetBuy)} 亿</strong>` +
+          sub: `当日净买 <strong class="${cls}">${signed(ind.totalDailyNetBuy)} 亿</strong>` +
             (ind.dailyChangeVsPrev !== null ? `（较前日 ${signed(ind.dailyChangeVsPrev)} 亿）` : "") +
-            `<br/>最前：${topIn.name} ${signed(topIn.delta)} ｜ 最后：${topOut.name} ${signed(topOut.delta)}`
+            etfNote
         });
       }
 
@@ -1021,12 +1024,15 @@
       if (DATA.drawdown) {
         const dd = DATA.drawdown;
         const i = dd.dates.length - 1;
+        const totSub = dd.totalMargin && dd.totalMargin[i] > 0
+          ? ` ｜ 两融 ${dd.totalMargin[i].toFixed(0)} 亿（融券 ${(dd.shortBalance?.[i] ?? 0).toFixed(0)} 亿）`
+          : "";
         items.push({
           target: "drawdown",
-          title: "全市场两融回撤",
+          title: "全市场融资回撤（含ETF）",
           date: dd.latestDate,
           main: `<span class="neg">${dd.drawdown[i].toFixed(2)}%</span>`,
-          sub: `两融余额 ${dd.balance[i].toFixed(2)} 亿元 ｜ 20日变化 <strong class="${dd.speed[i] >= 0 ? "pos" : "neg"}">${signed(dd.speed[i])} pp</strong><br/>创业板指 ${dd.chinext[i].toFixed(2)}`
+          sub: `融资余额 ${dd.balance[i].toFixed(2)} 亿${totSub}<br/>20日变化 <strong class="${dd.speed[i] >= 0 ? "pos" : "neg"}">${signed(dd.speed[i])} pp</strong> ｜ 创业板指 ${dd.chinext[i].toFixed(2)}`
         });
       }
 
@@ -1139,22 +1145,22 @@
       if (cur.regime === "BULL") {
         posRange = "参考仓位：70% – 100%（积极进攻）";
         bullets = [
-          "<strong>核心策略</strong>：趋势、杠杆与换手处于健康共振期，顺势持有高弹性成长/创业板宽基，不因短期小回踩轻易下车。",
-          "<strong>风控底线</strong>：盯紧 5 日景气分是否跌破 <strong>50 预警线</strong>；若跌破，第一时间逢反抽降至半仓以下并解除杠杆。",
-          "<strong>轮动参考</strong>：结合下方「2. 行业融资」前 10 主线方向与「3. 成长 vs 红利」剪刀差把握内部强弱。"
+          "<strong>核心策略</strong>：趋势、含ETF全市场融资与换手处于健康共振期，顺势持有高弹性成长/创业板宽基，不因短期小回踩轻易下车。",
+          "<strong>风控底线</strong>：盯紧 5 日景气分是否跌破 <strong>48 预警线</strong>；若跌破，第一时间逢反抽降至半仓以下并解除杠杆。",
+          "<strong>轮动参考</strong>：结合下方「2. 行业+ETF融资」前 10 主线方向与「3. 成长 vs 红利」剪刀差把握内部强弱。"
         ];
         checkTitle = "当前安全垫监控（保持牛市状态条件）";
         checks = [
-          { pass: cur.fastScore >= 50, text: `5日预警线 ≥ 50（当前 ${cur.fastScore.toFixed(1)}，安全垫 +${(cur.fastScore - 50).toFixed(1)}）` },
+          { pass: cur.fastScore >= 48, text: `5日预警线 ≥ 48（当前 ${cur.fastScore.toFixed(1)}，安全垫 +${(cur.fastScore - 48).toFixed(1)}）` },
           { pass: cur.slowScore >= 36, text: `10日确认线 ≥ 36（当前 ${cur.slowScore.toFixed(1)}）` },
-          { pass: cur.indexVal > cur.ma60, text: `创指站稳 MA60 上方（${signed(vsMa60, 1)}%）` },
-          { pass: cur.marginDd > -5.0, text: `两融回撤未破 -5% 警戒（当前 ${cur.marginDd.toFixed(1)}%）` }
+          { pass: cur.indexVal > cur.ma60 && cur.indexVal > cur.ma120, text: `创指站稳 MA60/MA120（vs60 ${signed(vsMa60, 1)}% / vs120 ${signed(vsMa120, 1)}%）` },
+          { pass: cur.marginDd > -5.0, text: `融资回撤未破 -5% 警戒（当前 ${cur.marginDd.toFixed(1)}%）` }
         ];
       } else if (cur.regime === "WARN") {
         posRange = "参考仓位：30% – 50%（逢高降仓防守）";
         if (cur.climaxArmed) {
           bullets = [
-            `<strong>天量退潮预警（A-2.0 快逃模式已上膛）</strong>：本轮牛市天量峰已连续 <strong>${cur.daysSincePeak}</strong> 个交易日未再超越（≥95日阈值），历史经验表明后续大概率进入鱼尾派发期；建议先<strong>锁定一半利润（降至 50% 以下）并解除杠杆</strong>，保留底仓博弈冲顶。`,
+            `<strong>天量退潮预警（A-3.0 快逃模式已上膛）</strong>：本轮牛市天量峰已连续 <strong>${cur.daysSincePeak}</strong> 个交易日未再超越（≥95日阈值），历史经验表明后续大概率进入鱼尾派发期；建议先<strong>锁定一半利润（降至 50% 以下）并解除杠杆</strong>，保留底仓博弈冲顶。`,
             "<strong>快逃确认线</strong>：上膛状态下无需等 10 日分跌破 36——一旦<strong>创业板指连续 2 日收盘跌破 MA60</strong>，或 <strong>5 日景气分跌破 55</strong>，立即触发「天量破位转熊」全面防守。",
             "<strong>解除条件</strong>：唯有市场再度放量创出新一轮换手天量峰，方可解除天量预警回归满仓牛市。"
           ];
@@ -1163,58 +1169,70 @@
             { pass: cur.indexVal > cur.ma60, text: `未触发快逃①：创指仍站稳 MA60（当前 ${signed(vsMa60, 1)}%，连破2日转熊）` },
             { pass: cur.fastScore >= 55, text: `未触发快逃②：5日景气分 ≥ 55（当前 ${cur.fastScore.toFixed(1)}）` },
             { pass: cur.slowScore >= 36, text: `常规底线：10日景气分 ≥ 36（当前 ${cur.slowScore.toFixed(1)}）` },
-            { pass: cur.marginChg20 >= 0, text: `两融20日真实增速仍正（当前 ${signed(cur.marginChg20, 1)}%）` }
+            { pass: cur.marginChg20 >= 0, text: `融资20日增速仍正（当前 ${signed(cur.marginChg20, 1)}%，5日 ${signed(cur.marginChg5 ?? 0, 1)}%）` }
           ];
         } else {
           bullets = [
-            "<strong>核心策略</strong>：5 日景气分已跌破 50，说明上涨动能钝化或杠杆出现松动；建议<strong>逢反抽降低高波动成长与杠杆仓位</strong>，转向均衡/红利低波防御。",
+            "<strong>核心策略</strong>：5 日景气分已跌破 48，说明上涨动能钝化或杠杆出现松动；建议<strong>逢反抽降低高波动成长与杠杆仓位</strong>，转向均衡/红利低波防御。",
             "<strong>严禁动作</strong>：在预警解除前<strong>不要逆势加仓或补仓</strong>，防范演变为类似 2022-01 / 2026-07 的主跌浪。",
-            "<strong>双向拐点</strong>：若 10 日分跌破 <strong>36</strong> 将正式确认牛转熊（全面转防守）；若 10 日分重返 <strong>≥ 60</strong> 且创指收复 MA60 则解除预警。"
+            "<strong>双向拐点</strong>：若 10 日分跌破 <strong>36</strong> 将正式确认牛转熊（全面转防守）；若 10 日分重返 <strong>≥ 60</strong> 且创指同时站上 MA60 与 MA120 则解除预警。"
           ];
           checkTitle = "解除预警 vs 转熊确认 实时监控";
           checks = [
-            { pass: cur.slowScore >= 60, text: `解除预警条件①：10日分 ≥ 60（当前 ${cur.slowScore.toFixed(1)}）` },
-            { pass: cur.indexVal > cur.ma60, text: `解除预警条件②：创指收复 MA60（当前 ${signed(vsMa60, 1)}%）` },
+            { pass: cur.slowScore >= 60, text: `解除预警①：10日分 ≥ 60（当前 ${cur.slowScore.toFixed(1)}）` },
+            { pass: cur.indexVal > cur.ma60 && cur.indexVal > cur.ma120, text: `解除预警②：站上 MA60 & MA120（vs60 ${signed(vsMa60, 1)}% / vs120 ${signed(vsMa120, 1)}%）` },
             { pass: cur.slowScore >= 36, text: `未触发转熊确认：10日分 ≥ 36（当前 ${cur.slowScore.toFixed(1)}）` },
-            { pass: cur.marginChg20 >= 0, text: `两融20日真实增速企稳 ≥ 0%（当前 ${signed(cur.marginChg20, 1)}%）` }
+            { pass: cur.marginChg20 >= 0, text: `融资20日增速企稳 ≥ 0%（当前 ${signed(cur.marginChg20, 1)}%，5日 ${signed(cur.marginChg5 ?? 0, 1)}%）` }
           ];
         }
       } else if (cur.regime === "BOTTOM") {
         posRange = "参考仓位：20% – 40%（左侧冰点·勿割肉可定投）";
         bullets = [
-          "<strong>核心策略</strong>：已满足深跌 + 两融止血 + 地量冷清四重冰点特征（历史上 2018-12、2024-08 均处于此区间），<strong>切忌在底部恐慌割肉</strong>，可开始分批左侧定投宽基 ETF。",
-          "<strong>仓位纪律</strong>：左侧磨底可能仍有二次探底，<strong>严禁加杠杆</strong>，保留至少 60% 现金等待右侧放量确认再重仓。",
-          "<strong>失效防线</strong>：若两融 20 日增速再度急杀至 <strong>≤ -5%</strong> 且跌破 MA60，需暂停定投防流动性二次踩踏。"
+          "<strong>核心策略</strong>：已满足深跌 + 融资充分去杠杆 + 止血 + 持续地量四重严格冰点特征（2018-12、2024-08 均精准命中），<strong>切忌恐慌割肉</strong>，可分批左侧定投宽基 ETF。",
+          "<strong>仓位纪律与地板止损</strong>：左侧磨底可能仍有二次探底，<strong>严禁加杠杆</strong>；若未站上 MA60 且跌破入场前60日低点 8% 或融资 20 日增速急杀至 ≤ -5%，模型将自动中止筑底回归防守。",
+          "<strong>右侧加仓</strong>：保留 60%+ 现金，等待 10 日分重返 ≥ 65 且创指站稳 MA60/MA120 双均线再转重仓。"
         ];
         checkTitle = "迈向「右侧熊转牛重仓区」实时达成清单";
         checks = [
           { pass: cur.slowScore >= 65, text: `10日景气分 ≥ 65（当前 ${cur.slowScore.toFixed(1)}，还差 ${Math.max(0, 65 - cur.slowScore).toFixed(1)} 分）` },
-          { pass: cur.indexVal > cur.ma60, text: `创指放量站上 MA60（当前 ${signed(vsMa60, 1)}%）` },
-          { pass: cur.marginChg20 > 0, text: `两融20日真实增速翻正（当前 ${signed(cur.marginChg20, 1)}%）` },
+          { pass: cur.indexVal > cur.ma60 && cur.indexVal > cur.ma120, text: `创指站稳 MA60 & MA120（vs60 ${signed(vsMa60, 1)}% / vs120 ${signed(vsMa120, 1)}%）` },
+          { pass: cur.marginChg20 > 0, text: `融资20日增速翻正（当前 ${signed(cur.marginChg20, 1)}%，5日 ${signed(cur.marginChg5 ?? 0, 1)}%）` },
           { pass: cur.marginChg20 > -5.0, text: `未出现二次杠杆急杀（>-5%，当前 ${signed(cur.marginChg20, 1)}%）` }
         ];
       } else {
         const isDeepPanic = cur.marginChg20 <= -5.0;
-        posRange = "参考仓位：0% – 20%（现金 / 红利低波防守）";
-        bullets = [
-          `<strong>核心策略</strong>：当前 10 日景气分仅 <strong>${cur.slowScore.toFixed(1)}</strong>（深度熊市），以<strong>现金、短债或红利低波</strong>防守为主，${isDeepPanic ? "两融 20 日仍在 <strong>" + signed(cur.marginChg20, 1) + "%</strong> 加速失血，<strong>严禁左侧重仓接飞刀与加杠杆</strong>" : "耐心等待杠杆彻底出清与缩量磨底"}。`,
-          `<strong>短期反抽提示</strong>：${isDeepPanic ? "两融 20 日急杀超 -5% 且创指远离 MA60(" + signed(vsMa60, 1) + "%) 时常伴随情绪宣泄后的短线反抽，但反抽不是反转，切勿误把反抽当牛市追高。" : "弱势阴跌期减少高频抄底，保护本金等待左侧冰点信号。"}`,
-          "<strong>下一步观察路线</strong>：先等下方 4 项<strong>「左侧冰点筑底区」</strong>条件齐备（停止失血 + 缩量地量）再考虑左侧分批试仓；右侧重仓必须等 10 日分重返 <strong>≥ 65</strong>。"
+        const hasImpulse = !!cur.impulseActive;
+        posRange = hasImpulse ? "参考仓位：0% – 20%（⚡监测到融资脉冲·严守右侧纪律）" : "参考仓位：0% – 20%（现金 / 红利低波防守）";
+        bullets = hasImpulse ? [
+          `<strong>⚡ 融资脉冲试探信号</strong>：当日全市场融资净买 <strong>${signed(cur.marginNetBuy1d ?? 0)} 亿（${signed(cur.marginNetBuy1dPct ?? 0, 2)}%）</strong>，5日融资增速已率先翻正至 <strong>${signed(cur.marginChg5 ?? 0, 2)}%</strong>，显示政策/资金端出现强力脉冲。`,
+          `<strong>历史对照警示</strong>：历史上政策催化型融资脉冲出现过两种截然不同的结局——<strong>2023-09-11</strong>（同样将保证金比例由100%降至80%，单日+1.70%）因指数仍在 MA60 下方最终反抽失败再跌25%；而 <strong>2019-02 / 2024-09</strong> 则放量突破 MA60 与 MA120 开启主升浪。`,
+          `<strong>当前纪律</strong>：创指仍低于 MA60（${signed(vsMa60, 1)}%）且 20 日融资增速（${signed(cur.marginChg20, 1)}%）尚未翻正，<strong>切勿仅凭单日脉冲满仓追高</strong>，紧盯下方双均线与 20 日融资确认条件。`
+        ] : [
+          `<strong>核心策略</strong>：当前 10 日景气分仅 <strong>${cur.slowScore.toFixed(1)}</strong>（深度熊市），以<strong>现金、短债或红利低波</strong>防守为主，${isDeepPanic ? "融资 20 日仍在 <strong>" + signed(cur.marginChg20, 1) + "%</strong> 加速失血，<strong>严禁左侧重仓接飞刀与加杠杆</strong>" : "耐心等待杠杆彻底出清与缩量磨底"}。`,
+          `<strong>短期反抽提示</strong>：${isDeepPanic ? "融资 20 日急杀超 -5% 且创指远离 MA60(" + signed(vsMa60, 1) + "%) 时常伴随情绪宣泄后的短线反抽，但反抽不是反转，切勿误把反抽当牛市追高。" : "弱势阴跌期减少高频抄底，保护本金等待左侧冰点或右侧突破信号。"}`,
+          "<strong>下一步观察路线</strong>：若走缩量磨底路线，等下方 4 项<strong>「左侧冰点筑底区」</strong>齐备；若走政策放量V反路线，等 10 日分 ≥ 65 + 创指站稳 MA60/MA120 + 20日融资翻正右侧确认。"
         ];
-        checkTitle = "距离「第一步：进入左侧冰点筑底区（勿割肉）」实时达成清单";
-        checks = [
-          { pass: cur.indexDd252 <= -25.0, text: `① 创指近1年深跌 ≥ 25%（当前 ${cur.indexDd252.toFixed(1)}%）` },
-          { pass: cur.marginDd <= -12.0, text: `② 两融回撤充分出清 ≤ -12%（当前 ${cur.marginDd.toFixed(1)}%）` },
-          { pass: cur.marginChg20 >= -2.5, text: `③ 两融20日增速止血 ≥ -2.5%（当前 ${signed(cur.marginChg20, 1)}%）` },
-          { pass: cur.turnMa5 <= 2.0 || cur.daysSinceTrough >= 50, text: `④ 创业板换手MA5 ≤ 2.0% 或地量≥50日（当前 ${cur.turnMa5.toFixed(2)}% / ${cur.daysSinceTrough}日）` }
+        checkTitle = hasImpulse
+          ? "⚡ 脉冲后演变为「右侧真牛市」核心确认清单"
+          : "距离「第一步：进入左侧冰点筑底区（勿割肉）」实时达成清单";
+        checks = hasImpulse ? [
+          { pass: cur.indexVal > cur.ma60, text: `① 创指放量收复 MA60（当前 ${cur.indexVal.toFixed(1)} vs ${cur.ma60.toFixed(1)}，${signed(vsMa60, 1)}%）` },
+          { pass: cur.indexVal > cur.ma120, text: `② 创指收复半年线 MA120（当前 vs ${cur.ma120.toFixed(1)}，${signed(vsMa120, 1)}%）` },
+          { pass: cur.marginChg20 > 0, text: `③ 含ETF融资20日增速翻正（当前 ${signed(cur.marginChg20, 1)}%，5日已 ${signed(cur.marginChg5 ?? 0, 1)}%）` },
+          { pass: cur.slowScore >= 65, text: `④ 10日综合景气分 ≥ 65（当前 ${cur.slowScore.toFixed(1)}）` }
+        ] : [
+          { pass: cur.indexDd252 <= -25.0, text: `① 创指近1年深跌 ≤ -25%（当前 ${cur.indexDd252.toFixed(1)}%）` },
+          { pass: cur.marginDd <= -12.0 && cur.marginChg60 <= -2.0, text: `② 融资充分出清（回撤 ${cur.marginDd.toFixed(1)}% ≤ -12%，60日 ${signed(cur.marginChg60, 1)}% ≤ -2%）` },
+          { pass: cur.marginChg20 >= -2.5, text: `③ 融资20日增速止血 ≥ -2.5%（当前 ${signed(cur.marginChg20, 1)}%）` },
+          { pass: cur.daysSinceTrough >= 45 || (cur.turnMa5 <= 1.9 && (cur.turnMa5Pct5Y ?? 100) <= 18.0), text: `④ 持续地量（地量谷 ${cur.daysSinceTrough}/45日 或 MA5 ${cur.turnMa5.toFixed(2)}%≤1.9%且5年分位${(cur.turnMa5Pct5Y ?? 0).toFixed(0)}%≤18%）` }
         ];
       }
 
       const pillars = [
         { name: "① 创业板指趋势 (30%)", val: cur.trendScore, sub: `创指 ${cur.indexVal.toFixed(1)} ｜ vs MA60 ${signed(vsMa60, 1)}% ｜ vs MA120 ${signed(vsMa120, 1)}%` },
-        { name: "② 两融回撤水位 (25%)", val: cur.marginDdScore, sub: `两融余额 ${cur.marginBalance.toFixed(0)} 亿 ｜ 相对近1年高点 ${cur.marginDd.toFixed(2)}%` },
-        { name: "③ 两融真实增速 (25%)", val: cur.marginGrowthScore, sub: `20日真实变化 ${signed(cur.marginChg20, 2)}% ｜ 60日变化 ${signed(cur.marginChg60, 2)}%` },
-        { name: "④ 创业板换手热度 (20%)", val: cur.turnoverScore, sub: `换手 MA5 ${cur.turnMa5.toFixed(2)}% / MA20 ${cur.turnMa20.toFixed(2)}% ｜ 距天量峰 ${cur.daysSincePeak} 日` }
+        { name: "② 融资回撤水位 (25%·含ETF)", val: cur.marginDdScore, sub: `融资余额 ${cur.marginBalance.toFixed(0)} 亿 ｜ 相对近1年高点 ${cur.marginDd.toFixed(2)}%（-10%~0%）` },
+        { name: "③ 融资多周期增速 (25%·含ETF)", val: cur.marginGrowthScore, sub: `5日 ${signed(cur.marginChg5 ?? 0, 2)}% ｜ 20日 ${signed(cur.marginChg20, 2)}% ｜ 60日 ${signed(cur.marginChg60, 2)}%` },
+        { name: "④ 创业板换手热度 (20%)", val: cur.turnoverScore, sub: `换手 MA5 ${cur.turnMa5.toFixed(2)}%（5年分位${(cur.turnMa5Pct5Y ?? 0).toFixed(0)}%） / MA20 ${cur.turnMa20.toFixed(2)}% ｜ 距天量峰 ${cur.daysSincePeak} 日` }
       ];
 
       hero.innerHTML = `
@@ -1235,14 +1253,15 @@
             </div>
           </div>
           <div style="margin-top:8px;padding-top:8px;border-top:1px dashed #e3e7ec;font-size:12px;color:#475569;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-variant-numeric:tabular-nums;">
-            <span>当日分 <strong>${cur.rawScore.toFixed(1)}</strong> ｜ 5日预警线 <strong>${cur.fastScore.toFixed(1)}</strong>（阈值 50） ｜ 10日确认线 <strong>${cur.slowScore.toFixed(1)}</strong>（转熊 36 / 转牛 65）</span>
+            <span>当日分 <strong>${cur.rawScore.toFixed(1)}</strong> ｜ 5日预警线 <strong>${cur.fastScore.toFixed(1)}</strong>（阈值 48） ｜ 10日确认线 <strong>${cur.slowScore.toFixed(1)}</strong>（转熊 36 / 转牛 65）</span>
           </div>
         </div>
         <div class="regime-box ${riskClass}">
           <div class="advice-head">
             <div>
               <span class="state-badge ${badgeCls}" style="font-size:13px;padding:3px 10px;">${cur.regimeLabel}</span>
-              ${cur.isProvisional ? `<span class="state-badge state-warm" style="margin-left:6px;">盘后快报 · 两融暂沿用 ${cur.marginDate}</span>` : ""}
+              ${cur.impulseActive ? `<span class="state-badge state-warm" style="margin-left:6px;">⚡ 融资脉冲 ${signed(cur.marginNetBuy1d ?? 0)}亿 (${signed(cur.marginNetBuy1dPct ?? 0, 2)}%)</span>` : ""}
+              ${cur.isProvisional ? `<span class="state-badge state-warm" style="margin-left:6px;">盘后快报 · 融资暂沿用 ${cur.marginDate}</span>` : ""}
               <span style="font-size:12px;color:var(--muted);margin-left:8px;">已持续 <strong>${cur.daysInRegime}</strong> 个交易日（自 ${cur.regimeStartDate}）</span>
             </div>
             <span class="pos-pill ${badgeCls}">${posRange}</span>
@@ -1411,7 +1430,7 @@
                   <div><span style="color:#b82323;">●</span> 四维景气分：<strong>10日均 ${rg.slowScore[i].toFixed(1)}</strong> ｜ 5日均 ${rg.fastScore[i].toFixed(1)} ｜ 当日 ${rg.rawScore[i].toFixed(1)}</div>
                   <hr style="border:none;border-top:1px solid #eee;margin:4px 0;"/>
                   <div style="color:#475569;">① 趋势子分(30%)：<strong>${rg.trendScore[i].toFixed(1)}</strong> ｜ ④ 换手子分(20%)：<strong>${rg.turnoverScore[i].toFixed(1)}</strong>（MA5 ${rg.turnMa5[i].toFixed(2)}%）</div>
-                  <div style="color:#475569;">② 两融水位(25%)：<strong>${rg.marginDdScore[i].toFixed(1)}</strong>（回撤 ${rg.marginDd[i].toFixed(1)}%） ｜ ③ 两融增速(25%)：<strong>${rg.marginGrowthScore[i].toFixed(1)}</strong>（20日 ${signed(rg.marginChg20[i], 1)}%）</div>
+                  <div style="color:#475569;">② 融资水位(25%)：<strong>${rg.marginDdScore[i].toFixed(1)}</strong>（回撤 ${rg.marginDd[i].toFixed(1)}%） ｜ ③ 融资增速(25%)：<strong>${rg.marginGrowthScore[i].toFixed(1)}</strong>（5日 ${signed(rg.marginChg5?.[i] ?? 0, 1)}% / 20日 ${signed(rg.marginChg20[i], 1)}%）</div>
                 </div>`;
             }
           },
@@ -1508,7 +1527,7 @@
                 label: { position: "insideEndTop", fontSize: 10 },
                 data: [
                   { yAxis: 65, lineStyle: { color: "#dc2626", type: "dashed", width: 1.2 }, label: { formatter: "65 转牛", color: "#dc2626" } },
-                  { yAxis: 50, lineStyle: { color: "#d97706", type: "dashed", width: 1.1 }, label: { formatter: "50 预警", color: "#d97706" } },
+                  { yAxis: 48, lineStyle: { color: "#d97706", type: "dashed", width: 1.1 }, label: { formatter: "48 预警", color: "#d97706" } },
                   { yAxis: 36, lineStyle: { color: "#0f766e", type: "dashed", width: 1.2 }, label: { formatter: "36 转熊", color: "#0f766e" } }
                 ]
               }
@@ -1657,8 +1676,11 @@
       });
 
       // Daily ranking table
+      const etfSummary = ind.etfDailyNetBuy !== null && ind.etfDailyNetBuy !== undefined
+        ? `（行业 ${signed(ind.stockDailyNetBuy)} 亿 + ETF及非个股 ${signed(ind.etfDailyNetBuy)} 亿）`
+        : "";
       document.getElementById("industry-daily-summary").textContent =
-        `展开查看 ${ind.latestDate} 相对 ${ind.prevDate} 行业融资净买入日变化（合计 ${signed(ind.totalDailyNetBuy)} 亿元）`;
+        `展开查看 ${ind.latestDate} 相对 ${ind.prevDate} 行业及ETF融资净买入日变化（全市场合计 ${signed(ind.totalDailyNetBuy)} 亿元${etfSummary}）`;
       document.getElementById("industry-rank-grid").innerHTML = ind.dailyRanking.map(r => `
         <div class="rank-item">
           <span>${r.name}</span>
@@ -1792,7 +1814,8 @@
                 <div><span style="color:#e77b19;">●</span> 回撤20交易日变化：<strong>${signed(dd.speed[i])} 个百分点</strong></div>
                 <div><span style="color:#2e6894;">●</span> 创业板指收盘点位：<strong>${dd.chinext[i].toFixed(2)}</strong></div>
                 <hr style="border:none;border-top:1px solid #eee;margin:4px 0;"/>
-                <div style="color:#637381;">两融余额：${dd.balance[i].toFixed(2)} 亿元 ｜ 近一年高点：${dd.peak[i].toFixed(2)} 亿元</div>
+                <div style="color:#637381;">融资余额(含ETF)：${dd.balance[i].toFixed(2)} 亿元（日净买 ${signed(dd.netBuy?.[i] ?? 0)} 亿） ｜ 近一年高点：${dd.peak[i].toFixed(2)} 亿元</div>
+                ${dd.totalMargin && dd.totalMargin[i] > 0 ? `<div style="color:#8a9499;">融券余额：${(dd.shortBalance?.[i] ?? 0).toFixed(2)} 亿元 ｜ 两融余额合计：${dd.totalMargin[i].toFixed(2)} 亿元</div>` : ""}
               </div>`;
           }
         },

@@ -11,6 +11,8 @@ internal sealed class IndustryReport(MarketData client, string directory)
     private const string Start = "2025-01-01";
     private static readonly DateOnly ChartStart = new(2025, 6, 1);
     private const double YuanPerUnit = 100_000_000;
+    public const string EtfBoardCode = "ETF_OTHER";
+    public const string EtfIndustryName = "ETF及非个股";
     private static readonly string[] RawHeader = ["date", "board_code", "board_name", "fin_netbuy_amt", "fin_balance", "l1_industry"];
 
     private sealed record BoardDay(DateOnly Date, string Code, string Name, double NetBuy, double Balance, string Industry);
@@ -79,41 +81,81 @@ internal sealed class IndustryReport(MarketData client, string directory)
 
     private async Task<List<BoardDay>> UpdateAsync(List<BoardDay> existing, DateOnly maxDate)
     {
-        var snapshot = (await client.DataCenterAsync("RPTA_WEB_BKJYMXN", "ALL", "FIN_NETBUY_AMT",
-            "(BOARD_TYPE_CODE=\"005\")", 500)).Select(ParseBoard).Where(row => row.Date <= maxDate).ToArray();
-        DateOnly? local = existing.Count == 0 ? null : existing.Max(row => row.Date);
+        var snapshotTask = client.DataCenterAsync("RPTA_WEB_BKJYMXN", "ALL", "FIN_NETBUY_AMT",
+            "(BOARD_TYPE_CODE=\"005\")", 500);
+        var marketTask = client.DataCenterAsync("RPTA_RZRQ_LSHJ", "DIM_DATE,RZYE,RZJME",
+            "DIM_DATE", $"(DIM_DATE>='{Start}')", 800);
+        await Task.WhenAll(snapshotTask, marketTask);
+
+        var snapshot = (await snapshotTask).Select(ParseBoard).Where(row => row.Date <= maxDate).ToArray();
+        var marketByDate = (await marketTask)
+            .Select(row => (
+                Date: Csv.ParseDate(row.GetProperty("DIM_DATE").GetString()!),
+                FinBalance: MarketData.Number(row.GetProperty("RZYE")),
+                FinNetBuy: MarketData.Number(row.GetProperty("RZJME"))))
+            .Where(row => row.Date <= maxDate && row.FinBalance > 0)
+            .GroupBy(row => row.Date)
+            .ToDictionary(group => group.Key, group => group.Last());
+
+        var stockExisting = existing.Where(row => row.Code != EtfBoardCode).ToList();
+        bool hasEtf = existing.Any(row => row.Code == EtfBoardCode);
+        DateOnly? local = stockExisting.Count == 0 ? null : stockExisting.Max(row => row.Date);
         if (snapshot.Length == 0)
             return existing;
         DateOnly remote = snapshot.Max(row => row.Date);
         Console.WriteLine($"行业融资最新日期  本地 {local?.ToString("yyyy-MM-dd") ?? "无"}  远端 {Csv.Date(remote)}");
-        if (local is { } localDate && remote <= localDate)
+
+        var merged = stockExisting.GroupBy(row => (row.Date, row.Code)).ToDictionary(group => group.Key, group => group.Last());
+        bool needStockFetch = local is not { } localDate || remote > localDate;
+        if (!needStockFetch && hasEtf)
             return existing;
 
-        var mapping = await LoadMappingAsync(existing);
-        var missing = snapshot.Select(row => row.Name).Distinct().Where(name => !mapping.ContainsKey(name)).ToArray();
-        if (missing.Length != 0)
-            Console.Error.WriteLine($"未映射到申万一级行业的板块：{string.Join("、", missing)}");
-
-        string start = local is { } date ? Csv.Date(date) : Start;
-        var boards = snapshot.Where(row => mapping.ContainsKey(row.Name)).DistinctBy(row => row.Code).ToArray();
-        var latestBoards = snapshot.Where(row => row.Date == remote && mapping.ContainsKey(row.Name))
-            .Select(row => row.Code).ToHashSet();
-        if (latestBoards.Count == 0)
-            throw new InvalidDataException("远端最新交易日缺少可映射的行业融资数据。");
-
-        var merged = existing.GroupBy(row => (row.Date, row.Code)).ToDictionary(group => group.Key, group => group.Last());
-        for (int i = 0; i < boards.Length; i++)
+        if (needStockFetch)
         {
-            var board = boards[i];
-            var history = (await client.DataCenterAsync("RPTA_WEB_BKJYMX", "ALL", "TRADE_DATE",
-                $"(BOARD_CODE=\"{board.Code}\")(TRADE_DATE>='{start}')", 500, allowEmpty: true))
-                .Select(ParseBoard).Where(row => row.Date <= maxDate).ToArray();
-            if (latestBoards.Contains(board.Code) && !history.Any(row => row.Date == remote && row.Code == board.Code))
-                throw new InvalidDataException($"{board.Name}的历史接口尚未返回 {Csv.Date(remote)} 的数据，更新中止。");
-            foreach (var row in history)
-                merged[(row.Date, row.Code)] = row with { Industry = mapping[board.Name] };
-            Console.WriteLine($"[{i + 1}/{boards.Length}] {board.Name} +{history.Length}");
-            await Task.Delay(50);
+            var mapping = await LoadMappingAsync(stockExisting);
+            var missing = snapshot.Select(row => row.Name).Distinct().Where(name => !mapping.ContainsKey(name)).ToArray();
+            if (missing.Length != 0)
+                Console.Error.WriteLine($"未映射到申万一级行业的板块：{string.Join("、", missing)}");
+
+            string start = local is { } date ? Csv.Date(date) : Start;
+            var boards = snapshot.Where(row => mapping.ContainsKey(row.Name)).DistinctBy(row => row.Code).ToArray();
+            var latestBoards = snapshot.Where(row => row.Date == remote && mapping.ContainsKey(row.Name))
+                .Select(row => row.Code).ToHashSet();
+            if (latestBoards.Count == 0)
+                throw new InvalidDataException("远端最新交易日缺少可映射的行业融资数据。");
+
+            for (int i = 0; i < boards.Length; i++)
+            {
+                var board = boards[i];
+                var history = (await client.DataCenterAsync("RPTA_WEB_BKJYMX", "ALL", "TRADE_DATE",
+                    $"(BOARD_CODE=\"{board.Code}\")(TRADE_DATE>='{start}')", 500, allowEmpty: true))
+                    .Select(ParseBoard).Where(row => row.Date <= maxDate).ToArray();
+                if (latestBoards.Contains(board.Code) && !history.Any(row => row.Date == remote && row.Code == board.Code))
+                    throw new InvalidDataException($"{board.Name}的历史接口尚未返回 {Csv.Date(remote)} 的数据，更新中止。");
+                foreach (var row in history)
+                    merged[(row.Date, row.Code)] = row with { Industry = mapping[board.Name] };
+                Console.WriteLine($"[{i + 1}/{boards.Length}] {board.Name} +{history.Length}");
+                await Task.Delay(50);
+            }
+        }
+        else
+        {
+            Console.WriteLine("正在基于全市场融资汇总补齐历史 ETF及非个股 融资记录...");
+        }
+
+        // Reconcile every trading day against official full-market RZYE / RZJME by adding ETF及非个股 residual.
+        var stockByDate = merged.Values.GroupBy(row => row.Date).ToArray();
+        foreach (var day in stockByDate)
+        {
+            if (!marketByDate.TryGetValue(day.Key, out var market))
+                continue;
+            double stockNetBuy = day.Sum(row => row.NetBuy);
+            double stockBalance = day.Sum(row => row.Balance);
+            merged[(day.Key, EtfBoardCode)] = new BoardDay(
+                day.Key, EtfBoardCode, EtfIndustryName,
+                market.FinNetBuy - stockNetBuy,
+                market.FinBalance - stockBalance,
+                EtfIndustryName);
         }
 
         return merged.Values.OrderBy(row => row.Date).ThenBy(row => row.Code, StringComparer.Ordinal).ToList();
@@ -195,13 +237,18 @@ internal sealed class IndustryReport(MarketData client, string directory)
         var changes = history.Industries.Select((name, i) => (Name: name, Change: latest.Totals[i] - previous.Totals[i]))
             .OrderByDescending(row => row.Change).ToArray();
         double total = changes.Sum(row => row.Change);
-        Console.WriteLine($"总融资余额：{balances.Sum(row => row.Balance) / YuanPerUnit:F2} 亿元（截至 {Csv.Date(latest.Date)}）");
-        Console.WriteLine($"当日融资净买入合计：{Csv.Signed(total)} 亿元");
+        double totalBal = balances.Sum(row => row.Balance) / YuanPerUnit;
+        double etfBal = balances.Where(row => row.Code == EtfBoardCode).Sum(row => row.Balance) / YuanPerUnit;
+        double stockBal = totalBal - etfBal;
+        double etfNet = changes.Where(row => row.Name == EtfIndustryName).Sum(row => row.Change);
+        double stockNet = total - etfNet;
+        Console.WriteLine($"全市场总融资余额（含ETF）：{totalBal:F2} 亿元（截至 {Csv.Date(latest.Date)}；其中 A股行业 {stockBal:F2} 亿 + ETF及非个股 {etfBal:F2} 亿）");
+        Console.WriteLine($"当日全市场融资净买入（含ETF）：{Csv.Signed(total)} 亿元（A股行业 {Csv.Signed(stockNet)} 亿 + ETF及非个股 {Csv.Signed(etfNet)} 亿）");
         Console.WriteLine(history.Days.Length >= 3
             ? $"相对前一交易日变化量：{Csv.Signed(total - previous.Totals.Zip(history.Days[^3].Totals, (a, b) => a - b).Sum())} 亿元"
             : "相对前一交易日变化量：暂无（历史数据不足）");
         Console.WriteLine($"融资变化列表：{Csv.Date(latest.Date)} 相对 {Csv.Date(previous.Date)}");
-        Console.WriteLine("单位：亿元。口径：申万一级行业累计融资净买入的日变化。");
+        Console.WriteLine("单位：亿元。口径：申万一级行业 + ETF及非个股（与全市场融资余额/净买额精确对齐）。");
         Console.WriteLine();
         foreach (var (name, change) in changes)
             Console.WriteLine($"{name}: {Csv.Signed(change)}");

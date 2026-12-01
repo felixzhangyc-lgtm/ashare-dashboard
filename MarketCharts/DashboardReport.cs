@@ -10,7 +10,7 @@ internal static class DashboardReport
         "#1f77b4", "#aec7e8", "#ff7f0e", "#ffbb78", "#2ca02c", "#98df8a", "#d62728", "#ff9896",
         "#9467bd", "#c5b0d5", "#8c564b", "#c49c94", "#e377c2", "#f7b6d2", "#7f7f7f", "#c7c7c7",
         "#bcbd22", "#dbdb8d", "#17becf", "#9edae5", "#393b79", "#5254a3", "#6b6ecf", "#9c9ede",
-        "#637939", "#8ca252", "#b5cf6b", "#cedb9c", "#8c6d31", "#bd9e39", "#e7ba52"
+        "#637939", "#8ca252", "#b5cf6b", "#cedb9c", "#8c6d31", "#bd9e39", "#e7ba52", "#0f766e"
     ];
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -116,24 +116,40 @@ internal static class DashboardReport
         string latestDate = dates[^1];
         string prevDate = dates[^2];
         double? totalBalance = null;
+        double? etfBalance = null;
+        double? stockBalance = null;
         if (File.Exists(rawPath))
         {
             var raw = Csv.Read(rawPath);
             int dIdx = Array.IndexOf(raw.Header, "date");
+            int cIdx = Array.IndexOf(raw.Header, "board_code");
             int bIdx = Array.IndexOf(raw.Header, "fin_balance");
             int l1Idx = Array.IndexOf(raw.Header, "l1_industry");
             if (dIdx >= 0 && bIdx >= 0)
             {
                 double balSum = 0;
+                double etfSum = 0;
                 foreach (var r in raw.Rows)
                 {
                     if (r[dIdx] == latestDate && (l1Idx < 0 || !string.IsNullOrWhiteSpace(r[l1Idx])) && !string.IsNullOrWhiteSpace(r[bIdx]))
-                        balSum += Csv.Number(r[bIdx]);
+                    {
+                        double b = Csv.Number(r[bIdx]);
+                        balSum += b;
+                        if (cIdx >= 0 && r[cIdx] == IndustryReport.EtfBoardCode)
+                            etfSum += b;
+                    }
                 }
                 if (balSum > 0)
+                {
                     totalBalance = R(balSum / 1e8, 2);
+                    etfBalance = R(etfSum / 1e8, 2);
+                    stockBalance = R((balSum - etfSum) / 1e8, 2);
+                }
             }
         }
+
+        double etfDailyNetBuy = dailyRanking.Where(x => x.Name == IndustryReport.EtfIndustryName).Sum(x => x.Delta);
+        double stockDailyNetBuy = R(totalDailyNetBuy - etfDailyNetBuy, 2);
 
         return new Dictionary<string, object?>
         {
@@ -141,7 +157,11 @@ internal static class DashboardReport
             ["latestDate"] = latestDate,
             ["prevDate"] = prevDate,
             ["totalBalance"] = totalBalance,
+            ["stockBalance"] = stockBalance,
+            ["etfBalance"] = etfBalance,
             ["totalDailyNetBuy"] = R(totalDailyNetBuy, 2),
+            ["stockDailyNetBuy"] = stockDailyNetBuy,
+            ["etfDailyNetBuy"] = R(etfDailyNetBuy, 2),
             ["dailyChangeVsPrev"] = dates.Length >= 3 ? R(totalDailyNetBuy - prevDailyNetBuy, 2) : null,
             ["series"] = orderedSeries,
             ["dailyRanking"] = dailyRanking.OrderByDescending(x => x.Delta)
@@ -196,18 +216,30 @@ internal static class DashboardReport
             return null;
 
         int cDate = table.Column("日期");
-        int cBal = table.Column("两融余额_亿元");
+        int cBal = Array.IndexOf(table.Header, "融资余额_亿元");
+        if (cBal < 0) cBal = table.Column("两融余额_亿元");
         int cPeak = table.Column("近一年最高余额_亿元");
         int cDd = table.Column("相对近一年高点回撤_百分比");
         int cSpd = table.Column("回撤20交易日变化_百分点");
         int cChi = table.Column("创业板指_收盘点位");
+        int cShort = Array.IndexOf(table.Header, "融券余额_亿元");
+        int cTotal = Array.IndexOf(table.Header, "两融余额_亿元");
+        int cNet = Array.IndexOf(table.Header, "融资净买额_亿元");
 
         string[] dates = table.Rows.Select(r => r[cDate]).ToArray();
+        double[] balance = table.Rows.Select(r => R(r[cBal], 2)).ToArray();
+        double[] shortBalance = cShort >= 0 ? table.Rows.Select(r => R(r[cShort], 2)).ToArray() : new double[dates.Length];
+        double[] totalMargin = cTotal >= 0 ? table.Rows.Select(r => R(r[cTotal], 2)).ToArray() : balance;
+        double[] netBuy = cNet >= 0 ? table.Rows.Select(r => R(r[cNet], 2)).ToArray() : new double[dates.Length];
+
         return new
         {
             dates,
             latestDate = dates[^1],
-            balance = table.Rows.Select(r => R(r[cBal], 2)).ToArray(),
+            balance,
+            shortBalance,
+            totalMargin,
+            netBuy,
             peak = table.Rows.Select(r => R(r[cPeak], 2)).ToArray(),
             drawdown = table.Rows.Select(r => R(r[cDd], 2)).ToArray(),
             speed = table.Rows.Select(r => R(r[cSpd], 2)).ToArray(),
@@ -501,10 +533,14 @@ internal static class DashboardReport
             ma120 = rows.Select(r => R(r.Ma120, 2)).ToArray(),
             indexDd252 = rows.Select(r => R(r.IndexDd252, 1)).ToArray(),
             marginDd = rows.Select(r => R(r.MarginDd, 2)).ToArray(),
+            marginChg5 = rows.Select(r => R(r.MarginChg5, 2)).ToArray(),
             marginChg20 = rows.Select(r => R(r.MarginChg20, 2)).ToArray(),
             marginChg60 = rows.Select(r => R(r.MarginChg60, 2)).ToArray(),
+            marginNetBuy1d = rows.Select(r => R(r.MarginNetBuy1d, 2)).ToArray(),
+            marginNetBuy1dPct = rows.Select(r => R(r.MarginNetBuy1dPct, 2)).ToArray(),
             turnMa5 = rows.Select(r => R(r.TurnMa5, 2)).ToArray(),
             turnMa20 = rows.Select(r => R(r.TurnMa20, 2)).ToArray(),
+            turnMa5Pct5Y = rows.Select(r => R(r.TurnMa5Pct5Y, 1)).ToArray(),
             daysSincePeak = rows.Select(r => r.DaysSincePeak).ToArray(),
             daysSinceTrough = rows.Select(r => r.DaysSinceTrough).ToArray(),
             trendScore = rows.Select(r => R(r.TrendScore, 1)).ToArray(),
@@ -526,6 +562,7 @@ internal static class DashboardReport
                 isProvisional = cur.IsProvisional,
                 marginDate = Csv.Date(cur.MarginDate),
                 climaxArmed = cur.ClimaxArmed,
+                impulseActive = cur.ImpulseActive,
                 regime = cur.Regime,
                 regimeLabel = RegimeScoreReport.RegimeLabel(cur.Regime),
                 daysInRegime,
@@ -543,10 +580,14 @@ internal static class DashboardReport
                 indexDd252 = R(cur.IndexDd252, 1),
                 marginBalance = R(cur.MarginBalance, 2),
                 marginDd = R(cur.MarginDd, 2),
+                marginChg5 = R(cur.MarginChg5, 2),
                 marginChg20 = R(cur.MarginChg20, 2),
                 marginChg60 = R(cur.MarginChg60, 2),
+                marginNetBuy1d = R(cur.MarginNetBuy1d, 2),
+                marginNetBuy1dPct = R(cur.MarginNetBuy1dPct, 2),
                 turnMa5 = R(cur.TurnMa5, 2),
                 turnMa20 = R(cur.TurnMa20, 2),
+                turnMa5Pct5Y = R(cur.TurnMa5Pct5Y, 1),
                 daysSincePeak = cur.DaysSincePeak,
                 daysSinceTrough = cur.DaysSinceTrough
             }

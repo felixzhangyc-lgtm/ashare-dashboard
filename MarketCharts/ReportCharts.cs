@@ -16,14 +16,14 @@ internal static class ReportCharts
     private static readonly SKColor[] IndustryColors =
         ("#1f77b4 #aec7e8 #ff7f0e #ffbb78 #2ca02c #98df8a #d62728 #ff9896 #9467bd #c5b0d5 " +
         "#8c564b #c49c94 #e377c2 #f7b6d2 #7f7f7f #c7c7c7 #bcbd22 #dbdb8d #17becf #9edae5 " +
-        "#393b79 #5254a3 #6b6ecf #9c9ede #637939 #8ca252 #b5cf6b #cedb9c #8c6d31 #bd9e39 #e7ba52")
+        "#393b79 #5254a3 #6b6ecf #9c9ede #637939 #8ca252 #b5cf6b #cedb9c #8c6d31 #bd9e39 #e7ba52 #0f766e")
         .Split(' ').Select(SKColor.Parse).ToArray();
 
     public static void Industry(string path, DateOnly start, DateOnly[] dates, (string Name, double[] Values)[] series)
     {
         using var chart = new Chart(dates, 1440, 810, new SKRect(102, 78, 1397, 624),
             endPaddingDays: 4, start: start);
-        chart.Title($"申万一级行业累计融资净买入（{Csv.Date(start)} 至 {Csv.Date(dates[^1])}）");
+        chart.Title($"申万一级行业及ETF累计融资净买入（{Csv.Date(start)} 至 {Csv.Date(dates[^1])}）");
         var axis = Axis.Fit(series.SelectMany(item => item.Values).Append(0), "自2025年初累计（亿元）");
         chart.Axis(axis, chart.Plot.Left, right: false, grid: true);
         chart.Dates(months: 1, format: "yyyy/MM", rotate: true);
@@ -65,7 +65,7 @@ internal static class ReportCharts
     public static void Drawdown(string path, DateOnly[] dates, double[] drawdown, double[] speed, double[] index)
     {
         using var chart = new Chart(dates, 1440, 760, new SKRect(100, 80, 1194, 625), endPaddingDays: 120);
-        chart.Title($"两融余额回撤、20日变化与创业板指（2016-01-01 至 {Csv.Date(dates[^1])}）");
+        chart.Title($"全市场融资余额（含ETF）回撤、20日变化与创业板指（2016-01-01 至 {Csv.Date(dates[^1])}）");
         var left = Axis.Fit(drawdown.Concat([-60d, 3d]), "回撤", suffix: "%") with
         {
             Low = Math.Min(-60, drawdown.Min() - 3), High = 3
@@ -240,7 +240,7 @@ internal static class ReportCharts
         chart.Dates(months: 12, format: "yyyy");
 
         chart.HLine(RegimeScoreReport.BullThreshold, left, SKColor.Parse("#dc2626"), dashed: true, label: "65 右侧转牛线");
-        chart.HLine(RegimeScoreReport.WarnThreshold, left, Orange, dashed: true, label: "50 预警线");
+        chart.HLine(RegimeScoreReport.WarnThreshold, left, Orange, dashed: true, label: "48 预警线");
         chart.HLine(RegimeScoreReport.BearThreshold, left, SKColor.Parse("#0f766e"), dashed: true, label: "36 转熊确认线");
 
         chart.Series(fastScore, left, Orange.WithAlpha(185), 1.35f);
@@ -284,7 +284,7 @@ internal static class ReportCharts
             ("创业板指（右轴）", Blue),
             ("创业板指 MA60", Blue.WithAlpha(120))
         ], x: 140, y: 752, columns: 4, columnWidth: 318);
-        chart.Caption("A-2.0（V2-2）：四维景气分 + 天量95日提前预警 + 破MA60(2日)/5日分<55快逃（背景色带：红=牛市 黄=预警 绿=熊市 冰蓝=冰点）", y: 800);
+        chart.Caption("A-3.0：含ETF全市场纯融资 + 5/20/60日增速 + MA60/MA120双均线转牛 + 严格冰点筑底与地板止损 + 天量95日快逃（红=牛 黄=预警 绿=熊 蓝=冰点）", y: 800);
         chart.Save(path);
     }
 

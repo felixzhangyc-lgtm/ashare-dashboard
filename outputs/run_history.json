@@ -1,5 +1,64 @@
 [
   {
+    "timestamp": "2026-12-02 17:31:16",
+    "trigger": "准点定时",
+    "status": "ok",
+    "totalSeconds": 48.4,
+    "okCount": 6,
+    "failCount": 0,
+    "runUrl": "https://github.com/felixzhangyc-lgtm/ashare-dashboard/actions/runs/46851706007",
+    "modules": [
+      {
+        "key": "industry",
+        "label": "行业融资",
+        "status": "ok",
+        "durationSec": 3.1,
+        "latestDate": "2026-12-01",
+        "error": ""
+      },
+      {
+        "key": "tech",
+        "label": "成长红利",
+        "status": "ok",
+        "durationSec": 27.6,
+        "latestDate": "2026-12-02",
+        "error": ""
+      },
+      {
+        "key": "drawdown",
+        "label": "两融回撤",
+        "status": "ok",
+        "durationSec": 3.5,
+        "latestDate": "2026-12-01",
+        "error": ""
+      },
+      {
+        "key": "turnover",
+        "label": "全A温度计",
+        "status": "ok",
+        "durationSec": 11.9,
+        "latestDate": "2026-12-02",
+        "error": ""
+      },
+      {
+        "key": "chinext",
+        "label": "创业板温度计",
+        "status": "ok",
+        "durationSec": 2.1,
+        "latestDate": "2026-12-02",
+        "error": ""
+      },
+      {
+        "key": "regime",
+        "label": "四维牛熊景气度",
+        "status": "ok",
+        "durationSec": 0.2,
+        "latestDate": "2026-12-02",
+        "error": ""
+      }
+    ]
+  },
+  {
     "timestamp": "2026-12-02 15:10:47",
     "trigger": "准点定时",
     "status": "ok",
@@ -1657,57 +1716,6 @@
         "label": "创业板温度计",
         "status": "ok",
         "durationSec": 2,
-        "latestDate": "2026-11-24",
-        "error": ""
-      }
-    ]
-  },
-  {
-    "timestamp": "2026-11-24 22:50:51",
-    "trigger": "手动触发",
-    "status": "ok",
-    "totalSeconds": 31.4,
-    "okCount": 5,
-    "failCount": 0,
-    "runUrl": "https://github.com/felixzhangyc-lgtm/ashare-dashboard/actions/runs/45418566315",
-    "modules": [
-      {
-        "key": "industry",
-        "label": "行业融资",
-        "status": "ok",
-        "durationSec": 3,
-        "latestDate": "2026-11-23",
-        "error": ""
-      },
-      {
-        "key": "tech",
-        "label": "成长红利",
-        "status": "ok",
-        "durationSec": 3.9,
-        "latestDate": "2026-11-24",
-        "error": ""
-      },
-      {
-        "key": "drawdown",
-        "label": "两融回撤",
-        "status": "ok",
-        "durationSec": 7.8,
-        "latestDate": "2026-11-23",
-        "error": ""
-      },
-      {
-        "key": "turnover",
-        "label": "全A温度计",
-        "status": "ok",
-        "durationSec": 14.9,
-        "latestDate": "2026-11-24",
-        "error": ""
-      },
-      {
-        "key": "chinext",
-        "label": "创业板温度计",
-        "status": "ok",
-        "durationSec": 1.8,
         "latestDate": "2026-11-24",
         "error": ""
       }

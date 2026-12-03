@@ -1,5 +1,64 @@
 [
   {
+    "timestamp": "2026-12-03 17:31:23",
+    "trigger": "准点定时",
+    "status": "ok",
+    "totalSeconds": 44.1,
+    "okCount": 6,
+    "failCount": 0,
+    "runUrl": "https://github.com/felixzhangyc-lgtm/ashare-dashboard/actions/runs/47076718869",
+    "modules": [
+      {
+        "key": "industry",
+        "label": "行业融资",
+        "status": "ok",
+        "durationSec": 2.4,
+        "latestDate": "2026-12-02",
+        "error": ""
+      },
+      {
+        "key": "tech",
+        "label": "成长红利",
+        "status": "ok",
+        "durationSec": 19.7,
+        "latestDate": "2026-12-03",
+        "error": ""
+      },
+      {
+        "key": "drawdown",
+        "label": "两融回撤",
+        "status": "ok",
+        "durationSec": 7.2,
+        "latestDate": "2026-12-02",
+        "error": ""
+      },
+      {
+        "key": "turnover",
+        "label": "全A温度计",
+        "status": "ok",
+        "durationSec": 12.2,
+        "latestDate": "2026-12-03",
+        "error": ""
+      },
+      {
+        "key": "chinext",
+        "label": "创业板温度计",
+        "status": "ok",
+        "durationSec": 2,
+        "latestDate": "2026-12-03",
+        "error": ""
+      },
+      {
+        "key": "regime",
+        "label": "四维牛熊景气度",
+        "status": "ok",
+        "durationSec": 0.4,
+        "latestDate": "2026-12-03",
+        "error": ""
+      }
+    ]
+  },
+  {
     "timestamp": "2026-12-03 15:10:53",
     "trigger": "准点定时",
     "status": "ok",
@@ -1689,57 +1748,6 @@
         "label": "全A温度计",
         "status": "ok",
         "durationSec": 6.2,
-        "latestDate": "2026-11-25",
-        "error": ""
-      },
-      {
-        "key": "chinext",
-        "label": "创业板温度计",
-        "status": "ok",
-        "durationSec": 1.9,
-        "latestDate": "2026-11-25",
-        "error": ""
-      }
-    ]
-  },
-  {
-    "timestamp": "2026-11-26 10:24:23",
-    "trigger": "定时自动",
-    "status": "ok",
-    "totalSeconds": 92,
-    "okCount": 5,
-    "failCount": 0,
-    "runUrl": "https://github.com/felixzhangyc-lgtm/ashare-dashboard/actions/runs/45742137096",
-    "modules": [
-      {
-        "key": "industry",
-        "label": "行业融资",
-        "status": "ok",
-        "durationSec": 77.4,
-        "latestDate": "2026-11-25",
-        "error": ""
-      },
-      {
-        "key": "tech",
-        "label": "成长红利",
-        "status": "ok",
-        "durationSec": 2.7,
-        "latestDate": "2026-11-25",
-        "error": ""
-      },
-      {
-        "key": "drawdown",
-        "label": "两融回撤",
-        "status": "ok",
-        "durationSec": 4.3,
-        "latestDate": "2026-11-25",
-        "error": ""
-      },
-      {
-        "key": "turnover",
-        "label": "全A温度计",
-        "status": "ok",
-        "durationSec": 5.7,
         "latestDate": "2026-11-25",
         "error": ""
       },

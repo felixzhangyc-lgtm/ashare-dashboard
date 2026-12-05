@@ -228,7 +228,10 @@ public sealed record ScreenerRow(
     double? UnassignedProfitYi,
     DateOnly? TriggerDate = null,
     double? RetSinceTriggerPct = null,
-    string? EntryStatusTag = null
+    string? EntryStatusTag = null,
+    double? IndustryMarginDelta20dYi = null,
+    int? IndustryMarginRank = null,
+    string? IndustryMarginTag = null
 );
 
 public sealed record ScreenerResponse(
@@ -315,4 +318,61 @@ public sealed record SopReportResponse(
     List<SopPoolResult> Pools,
     double ElapsedMs,
     int LookbackDays = 3
+);
+
+public sealed record WatchlistCreateRequest(
+    string Secucode,
+    string Status = "HOLDING",
+    string? ModelTag = null,
+    DateOnly? EntryDate = null,
+    decimal? EntryPrice = null,
+    int? Shares = null,
+    string? Notes = null
+);
+
+public sealed record WatchlistUpdateRequest(
+    string? Status = null,
+    DateOnly? EntryDate = null,
+    decimal? EntryPrice = null,
+    int? Shares = null,
+    string? Notes = null,
+    DateOnly? ClosedDate = null,
+    decimal? ClosedPrice = null
+);
+
+public sealed record WatchlistItem(
+    long Id,
+    string Secucode,
+    string Symbol,
+    string Name,
+    string Board,
+    string? Industry,
+    string Status,
+    string? ModelTag,
+    DateOnly EntryDate,
+    decimal EntryPrice,
+    int? Shares,
+    string? Notes,
+    DateOnly? ClosedDate,
+    decimal? ClosedPrice,
+    DateOnly? LatestDate,
+    decimal? LatestClose,
+    double? PnlPct,
+    int TradingDaysHeld,
+    double? LatestMa60Qfq,
+    double? AboveMa60Pct,
+    int ConsecDaysBelowMa60Minus5,
+    string AlertLevel,       // DANGER / TAKE_PROFIT / WARNING / OK
+    string AlertLabel,
+    string AlertDetail
+);
+
+public sealed record WatchlistSummaryResponse(
+    int HoldingCount,
+    int WatchingCount,
+    int ClosedCount,
+    int AlertCount,
+    double? AvgHoldingPnlPct,
+    MacroRegimeBadge MacroGate,
+    List<WatchlistItem> Items
 );

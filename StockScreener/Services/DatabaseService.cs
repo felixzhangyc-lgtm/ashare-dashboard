@@ -601,6 +601,24 @@ public sealed class DatabaseService : IAsyncDisposable
             affected = await mergeCmd.ExecuteNonQueryAsync(ct);
         }
 
+        await using (var yoyCmd = new NpgsqlCommand("""
+            UPDATE financials f
+            SET deduct_netprofit_yoy_pct = ROUND(
+                LEAST(9999.99, GREATEST(-9999.99,
+                    (f.deduct_netprofit_yuan - p.deduct_netprofit_yuan) / ABS(p.deduct_netprofit_yuan) * 100.0
+                )), 2)
+            FROM financials p
+            WHERE p.secucode = f.secucode
+              AND p.report_date = (f.report_date - INTERVAL '1 year')::date
+              AND f.report_date IN (SELECT DISTINCT report_date FROM tmp_fin)
+              AND f.deduct_netprofit_yuan IS NOT NULL
+              AND p.deduct_netprofit_yuan IS NOT NULL
+              AND ABS(p.deduct_netprofit_yuan) >= 100000;
+            """, conn, tx))
+        {
+            await yoyCmd.ExecuteNonQueryAsync(ct);
+        }
+
         await tx.CommitAsync(ct);
         return affected;
     }

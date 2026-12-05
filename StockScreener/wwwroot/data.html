@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>数据管理中心 · 小笨熊选股系统 v1.0</title>
-  <link rel="stylesheet" href="/styles.css?v=light7" />
+  <link rel="stylesheet" href="/styles.css?v=light9" />
 </head>
 <body>
   <header class="topbar">
@@ -18,8 +18,9 @@
     <div class="topbar-right">
       <div id="dmGateBadge" class="macro-pill hidden"></div>
       <a href="/" class="btn btn-primary btn-sm">← 选股工作台</a>
+      <a href="/watchlist.html" class="btn btn-ghost btn-sm">⭐ 持仓跟踪</a>
+      <a href="/macro.html" class="btn btn-ghost btn-sm">📊 四维牛熊</a>
       <a href="/guide.html" class="btn btn-ghost btn-sm">📖 模型指南</a>
-      <a href="/macro-dashboard" target="_blank" class="btn btn-ghost btn-sm">牛熊看板 ↗</a>
     </div>
   </header>
 
@@ -165,14 +166,17 @@
     <section class="card">
       <div class="section-header">
         <div>
-          <h2>后台自动定时拉取（沿用原交易日 5 档设置）</h2>
-          <p class="subtext">服务启动后在后台按北京时间自动巡检（周一至周五交易日，周末自动跳过）；支持随时开启或暂停。</p>
+          <h2>后台自动定时拉取与桌面提醒（沿用原交易日 5 档设置）</h2>
+          <p class="subtext">交易日按北京时间自动同步；同步后若出现 C2/C3 新信号或持仓触发止盈/宽止损线，自动弹出 macOS 系统桌面通知。</p>
         </div>
-        <label class="switch-wrap" title="切换后台自动定时拉取开关">
-          <input id="schedToggle" type="checkbox" onchange="toggleScheduler(this.checked)" />
-          <span class="switch-slider"></span>
-          <span id="schedToggleLabel" class="switch-text">加载中...</span>
-        </label>
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+          <button class="btn btn-ghost btn-sm" onclick="testDesktopNotify()">🔔 测试桌面通知</button>
+          <label class="switch-wrap" title="切换后台自动定时拉取开关">
+            <input id="schedToggle" type="checkbox" onchange="toggleScheduler(this.checked)" />
+            <span class="switch-slider"></span>
+            <span id="schedToggleLabel" class="switch-text">加载中...</span>
+          </label>
+        </div>
       </div>
 
       <div class="sched-meta-row">
@@ -285,6 +289,6 @@
   </main>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/data.js?v=light8"></script>
+  <script src="/data.js?v=light9"></script>
 </body>
 </html>

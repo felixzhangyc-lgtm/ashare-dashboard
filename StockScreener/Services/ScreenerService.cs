@@ -54,8 +54,9 @@ public sealed class ScreenerService
         var ttmDivMap = await LoadTtmDividendsAsync(conn, asOfDate.Value, ct);
         var pendingPlanMap = await LoadLatestPendingPlansAsync(conn, asOfDate.Value, ct);
 
-        // 4. Load latest financial report per stock (prefer latest report_date for balance sheet/cashflow; annual for FCF comparison if available)
+        // 4. Load latest financial report per stock + 20-day SW L1 industry margin inflow rankings from PG 19
         var latestFinMap = await LoadLatestFinancialsAsync(conn, ct);
+        var industryMarginMap = await LoadIndustryMargin20dMapAsync(conn, ct);
 
         // 5. Stream recent daily_bars (enough for 500-day high + MA60 + 20-day slope => ~2.3 years)
         int lookbackCalendarDays = q.HighLookbackDays > 300 ? 900 : 520;
@@ -116,13 +117,13 @@ public sealed class ScreenerService
             if (signalWindowDays.HasValue)
             {
                 var row = BuildScreenerRowForSignalWindow(stock, bars, q, signalWindowDays.Value, recentMarketDates, ttmDiv, pending, fin);
-                if (row is not null) matched.Add(row);
+                if (row is not null) matched.Add(AttachIndustryMargin(row, industryMarginMap));
             }
             else
             {
                 var row = BuildScreenerRow(stock, bars, q.HighLookbackDays, ttmDiv, pending, fin);
                 if (row is not null && PassesFilters(row, q))
-                    matched.Add(row);
+                    matched.Add(AttachIndustryMargin(row, industryMarginMap));
             }
         }
 
@@ -143,6 +144,273 @@ public sealed class ScreenerService
 
         int limit = Math.Clamp(q.Limit, 10, 1000);
         return new ScreenerResponse(asOfDate, barGroups.Count, matched.Count, Math.Round(sw.Elapsed.TotalMilliseconds, 1), ordered.Take(limit).ToList());
+    }
+
+    /// <summary>
+    /// 极速单趟 SOP 扫池：仅从 PG 19 读取一次日线与财报，内存单循环同时产出 C2 / C3 / C5 / C1 / C2∩C3 五个优先级池（耗时从 ~5.2s 压缩至 ~1s）。
+    /// </summary>
+    public async Task<(List<SopPoolResult> Pools, double ElapsedMs)> ScanSopPoolsAsync(
+        int lookbackDays,
+        CancellationToken ct = default,
+        MacroRegimeBadge? macroGate = null)
+    {
+        int winDays = Math.Clamp(lookbackDays, 1, 7);
+        var sw = Stopwatch.StartNew();
+        await using var conn = await _db.OpenConnectionAsync(ct);
+
+        var stocks = new Dictionary<string, StockInfo>(StringComparer.OrdinalIgnoreCase);
+        await using (var cmd = new NpgsqlCommand("""
+            SELECT secucode, symbol, exchange, board, name, industry, list_date, is_st, is_active,
+                   latest_close, total_cap_yuan, float_cap_yuan, pe_ttm, pb
+            FROM stocks
+            WHERE is_active = TRUE AND is_st = FALSE
+            """, conn))
+        await using (var rdr = await cmd.ExecuteReaderAsync(ct))
+        {
+            while (await rdr.ReadAsync(ct))
+            {
+                var s = ReadStock(rdr);
+                stocks[s.Secucode] = s;
+            }
+        }
+
+        var recentMarketDates = new List<DateOnly>(7);
+        await using (var cmd = new NpgsqlCommand("SELECT DISTINCT trade_date FROM daily_bars ORDER BY trade_date DESC LIMIT 7", conn))
+        await using (var rdr = await cmd.ExecuteReaderAsync(ct))
+        {
+            while (await rdr.ReadAsync(ct))
+                recentMarketDates.Add(rdr.GetFieldValue<DateOnly>(0));
+        }
+
+        if (stocks.Count == 0 || recentMarketDates.Count == 0)
+            return ([], Math.Round(sw.Elapsed.TotalMilliseconds, 1));
+
+        var asOfDate = recentMarketDates[0];
+        var ttmDivMap = await LoadTtmDividendsAsync(conn, asOfDate, ct);
+        var pendingPlanMap = await LoadLatestPendingPlansAsync(conn, asOfDate, ct);
+        var latestFinMap = await LoadLatestFinancialsAsync(conn, ct);
+        var industryMarginMap = await LoadIndustryMargin20dMapAsync(conn, ct);
+
+        var cutoffDate = asOfDate.AddDays(-520);
+        var barGroups = new Dictionary<string, List<(DateOnly Date, double CloseRaw, double AdjFactor, long Vol)>>(StringComparer.OrdinalIgnoreCase);
+        await using (var cmd = new NpgsqlCommand("""
+            SELECT secucode, trade_date, close_raw, adj_factor, volume_shares
+            FROM daily_bars
+            WHERE trade_date >= @cutoff
+            ORDER BY secucode, trade_date ASC
+            """, conn) { CommandTimeout = 120 })
+        {
+            cmd.Parameters.AddWithValue("cutoff", cutoffDate);
+            await using var rdr = await cmd.ExecuteReaderAsync(ct);
+            while (await rdr.ReadAsync(ct))
+            {
+                string secu = rdr.GetString(0);
+                if (!stocks.ContainsKey(secu)) continue;
+                if (!barGroups.TryGetValue(secu, out var list))
+                {
+                    list = new List<(DateOnly, double, double, long)>(300);
+                    barGroups[secu] = list;
+                }
+                list.Add((rdr.GetFieldValue<DateOnly>(1), (double)rdr.GetDecimal(2), rdr.GetDouble(3), rdr.GetInt64(4)));
+            }
+        }
+
+        string[] nonStar = ["SH_MAIN", "SZ_MAIN", "CHINEXT", "BSE"];
+        string[] allBoards = ["SH_MAIN", "STAR", "SZ_MAIN", "CHINEXT", "BSE"];
+
+        var qC2 = new ScreenerQuery(nonStar, "ANY_WITHIN_ND", 20, 250, 20, 5, null, -4, 0, 2.5, true, true, false, false, true, null, null, "triggerDate", true, 50, winDays);
+        var qC3 = new ScreenerQuery(nonStar, "ANY_WITHIN_ND", 20, 250, 20, 5, null, null, 0, 2.0, true, false, false, true, true, null, null, "triggerDate", true, 50, winDays);
+        var qC5 = new ScreenerQuery(nonStar, "ANY_WITHIN_ND", 0, 250, 20, 5, null, null, 0, 2.0, true, true, false, false, true, null, null, "triggerDate", true, 50, winDays);
+        var qC1 = new ScreenerQuery(allBoards, "ANY_WITHIN_ND", 0, 250, 20, 5, null, -3, 0, 0, true, false, false, false, false, null, null, "triggerDate", true, 40, winDays);
+
+        var c2List = new List<ScreenerRow>();
+        var c3List = new List<ScreenerRow>();
+        var c5List = new List<ScreenerRow>();
+        var c1List = new List<ScreenerRow>();
+
+        foreach (var (secu, bars) in barGroups)
+        {
+            var st = stocks[secu];
+            var ttm = ttmDivMap.GetValueOrDefault(secu);
+            var pend = pendingPlanMap.GetValueOrDefault(secu);
+            var fin = latestFinMap.GetValueOrDefault(secu);
+
+            var r1 = BuildScreenerRowForSignalWindow(st, bars, qC1, winDays, recentMarketDates, ttm, pend, fin);
+            if (r1 is not null) c1List.Add(AttachIndustryMargin(r1, industryMarginMap));
+
+            if (st.Board == "STAR") continue;
+
+            var r2 = BuildScreenerRowForSignalWindow(st, bars, qC2, winDays, recentMarketDates, ttm, pend, fin);
+            if (r2 is not null) c2List.Add(AttachIndustryMargin(r2, industryMarginMap));
+
+            var r3 = BuildScreenerRowForSignalWindow(st, bars, qC3, winDays, recentMarketDates, ttm, pend, fin);
+            if (r3 is not null) c3List.Add(AttachIndustryMargin(r3, industryMarginMap));
+
+            var r5 = BuildScreenerRowForSignalWindow(st, bars, qC5, winDays, recentMarketDates, ttm, pend, fin);
+            if (r5 is not null) c5List.Add(AttachIndustryMargin(r5, industryMarginMap));
+        }
+
+        static List<ScreenerRow> SortPool(List<ScreenerRow> src, int take) =>
+            src.OrderBy(r => r.DaysSinceBreak ?? 999)
+               .ThenByDescending(r => r.TtmDividendYieldPct ?? -1)
+               .Take(take).ToList();
+
+        var c2Sorted = SortPool(c2List, 50);
+        var c3Sorted = SortPool(c3List, 50);
+        var c5Sorted = SortPool(c5List, 50);
+        var c1Sorted = SortPool(c1List, 40);
+
+        var c3Set = new HashSet<string>(c3List.Select(r => r.Secucode), StringComparer.OrdinalIgnoreCase);
+        var bothRows = SortPool(c2List.Where(r => c3Set.Contains(r.Secucode)).ToList(), 50);
+
+        bool isIce = macroGate?.GateStatus == "GREEN_ICE";
+        bool isRed = macroGate?.GateStatus == "RED_OVERHEAT";
+        bool isAmber = macroGate?.GateStatus == "AMBER_WATCH";
+
+        var pools = new List<SopPoolResult>();
+        if (isIce)
+        {
+            pools.Add(new("C5", "🎯 C5 地量高息狙击（地量冰点首选）", "全A换手MA20≤1.4% 冰点重击炮 · 实证60日胜率69.2% / 盈亏比5.55", 1, true, c5List.Count, c5Sorted));
+            pools.Add(new("C2_C3", "⭐ C2 ∩ C3 双料交集（最高质量核心池）", "同时满足自由现金流>0 + 净现金>0 + TTM≥2.5% + MA60走平", 2, true, bothRows.Count, bothRows));
+            pools.Add(new("C2", "🏆 C2 高息排雷主力", "实证60日胜率68.4% / 盈亏比4.89 · 侧重当期造血现金奶牛", 3, true, c2List.Count, c2Sorted));
+            pools.Add(new("C3", "🛡️ C3 净现金盾牌", "实证60日胜率64.8% / 盈亏比4.13 · 捞回高净现金消费/制造龙头", 4, true, c3List.Count, c3Sorted));
+            pools.Add(new("C1", "📈 C1 宽池形态守门（含科创板）", "纯技术+宏观 · 专门捕捉低分红科创/成长股底部反转", 5, true, c1List.Count, c1Sorted));
+        }
+        else
+        {
+            pools.Add(new("C2_C3", "⭐ C2 ∩ C3 双料交集（最高优先级）", "同时满足自由现金流>0 + 净现金>0 + TTM≥2.5% + MA60走平", 1, !isRed, bothRows.Count, bothRows));
+            pools.Add(new("C2", "🏆 C2 高息排雷主力", "实证60日胜率68.4% / 盈亏比4.89 · 水电/能源/重资产现金奶牛", 2, !isRed, c2List.Count, c2Sorted));
+            pools.Add(new("C3", "🛡️ C3 净现金盾牌", "实证60日胜率64.8% / 盈亏比4.13 · 高净现金消费/制造龙头（信号多3x）", 3, !isRed && !isAmber, c3List.Count, c3Sorted));
+            pools.Add(new("C1", "📈 C1 宽池形态守门（含科创板）", "实证60日胜率60.6% · 捕捉低分红科创/成长股右侧反转", 4, !isRed && !isAmber, c1List.Count, c1Sorted));
+            pools.Add(new("C5", "🎯 C5 地量高息狙击（冰点备用）", "仅当大盘进入全A换手MA20≤1.4%地量冰点时重仓启用", 5, false, c5List.Count, c5Sorted));
+        }
+
+        sw.Stop();
+        return (pools, Math.Round(sw.Elapsed.TotalMilliseconds, 1));
+    }
+
+    private sealed record IndustryMarginSignal(double Delta20dYi, int Rank, string Tag);
+
+    private static readonly Dictionary<string, string[]> StockToSwL1Map = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["互联网"] = ["传媒"],
+        ["文化传媒"] = ["传媒"],
+        ["交运设备"] = ["汽车"],
+        ["摩托车及其他"] = ["汽车"],
+        ["交通运输"] = ["交通运输"],
+        ["休闲、生活及专业服务"] = ["社会服务"],
+        ["信息技术"] = ["计算机"],
+        ["公用事业"] = ["公用事业"],
+        ["农林牧渔"] = ["农林牧渔"],
+        ["化石能源"] = ["石油石化", "煤炭"],
+        ["医药生物"] = ["医药生物"],
+        ["商贸零售"] = ["商贸零售"],
+        ["国防与装备"] = ["国防军工"],
+        ["基础化工"] = ["基础化工"],
+        ["家电"] = ["家用电器"],
+        ["建材"] = ["建筑材料"],
+        ["建筑"] = ["建筑装饰"],
+        ["房地产"] = ["房地产"],
+        ["有色金属"] = ["有色金属"],
+        ["机械设备"] = ["机械设备"],
+        ["电子设备"] = ["电子"],
+        ["电气设备"] = ["电力设备"],
+        ["纺织服装"] = ["纺织服饰"],
+        ["综合"] = ["综合"],
+        ["轻工制造"] = ["轻工制造"],
+        ["金融"] = ["银行", "非银金融"],
+        ["钢铁"] = ["钢铁"],
+        ["食品饮料"] = ["食品饮料"]
+    };
+
+    private static async Task<Dictionary<string, IndustryMarginSignal>> LoadIndustryMargin20dMapAsync(
+        NpgsqlConnection conn, CancellationToken ct)
+    {
+        var result = new Dictionary<string, IndustryMarginSignal>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            var dates = new List<DateOnly>(25);
+            await using (var cmd = new NpgsqlCommand(
+                "SELECT DISTINCT trade_date FROM macro_industry_margin_l1 ORDER BY trade_date DESC LIMIT 21", conn))
+            await using (var rdr = await cmd.ExecuteReaderAsync(ct))
+            {
+                while (await rdr.ReadAsync(ct))
+                    dates.Add(rdr.GetFieldValue<DateOnly>(0));
+            }
+            if (dates.Count < 2) return result;
+
+            var latestDate = dates[0];
+            var baseDate = dates[^1];
+
+            var latestVals = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            var baseVals = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            await using (var cmd = new NpgsqlCommand("""
+                SELECT trade_date, industry_l1, cumulative_netbuy_yi
+                FROM macro_industry_margin_l1
+                WHERE trade_date IN (@d1, @d2) AND industry_l1 <> 'ETF及非个股'
+                """, conn))
+            {
+                cmd.Parameters.AddWithValue("d1", latestDate);
+                cmd.Parameters.AddWithValue("d2", baseDate);
+                await using var rdr = await cmd.ExecuteReaderAsync(ct);
+                while (await rdr.ReadAsync(ct))
+                {
+                    if (rdr.IsDBNull(2)) continue;
+                    var dt = rdr.GetFieldValue<DateOnly>(0);
+                    string ind = rdr.GetString(1);
+                    double v = (double)rdr.GetDecimal(2);
+                    if (dt == latestDate) latestVals[ind] = v;
+                    else baseVals[ind] = v;
+                }
+            }
+
+            var deltas = latestVals
+                .Select(kv => (Industry: kv.Key, Delta: Math.Round(kv.Value - baseVals.GetValueOrDefault(kv.Key, kv.Value), 2)))
+                .OrderByDescending(x => x.Delta)
+                .ToList();
+
+            int total = deltas.Count;
+            for (int i = 0; i < total; i++)
+            {
+                int rank = i + 1;
+                var (ind, d) = deltas[i];
+                string tag = rank <= 5 && d > 0 ? $"🔥 融资流入#{rank} (+{d:F1}亿)"
+                    : rank > total - 5 && d < 0 ? $"❄️ 融资流出#{rank} ({d:F1}亿)"
+                    : d >= 0 ? $"📈 融资+{d:F1}亿 (#{rank})"
+                    : $"📉 融资{d:F1}亿 (#{rank})";
+                result[ind] = new IndustryMarginSignal(d, rank, tag);
+            }
+        }
+        catch
+        {
+            // Ignore if macro_industry_margin_l1 not yet populated
+        }
+        return result;
+    }
+
+    private static ScreenerRow AttachIndustryMargin(ScreenerRow row, Dictionary<string, IndustryMarginSignal> map)
+    {
+        if (string.IsNullOrWhiteSpace(row.Industry) || map.Count == 0)
+            return row;
+
+        if (map.TryGetValue(row.Industry, out var direct))
+            return row with { IndustryMarginDelta20dYi = direct.Delta20dYi, IndustryMarginRank = direct.Rank, IndustryMarginTag = direct.Tag };
+
+        if (StockToSwL1Map.TryGetValue(row.Industry, out var mapped) && mapped.Length > 0)
+        {
+            var hits = mapped.Where(map.ContainsKey).Select(k => map[k]).ToList();
+            if (hits.Count == 1)
+                return row with { IndustryMarginDelta20dYi = hits[0].Delta20dYi, IndustryMarginRank = hits[0].Rank, IndustryMarginTag = hits[0].Tag };
+            if (hits.Count > 1)
+            {
+                double sumDelta = Math.Round(hits.Sum(h => h.Delta20dYi), 2);
+                int bestRank = hits.Min(h => h.Rank);
+                string tag = sumDelta >= 0 ? $"📈 行业融资+{sumDelta:F1}亿" : $"📉 行业融资{sumDelta:F1}亿";
+                return row with { IndustryMarginDelta20dYi = sumDelta, IndustryMarginRank = bestRank, IndustryMarginTag = tag };
+            }
+        }
+
+        return row;
     }
 
     public async Task<StockDetailResponse?> GetStockDetailAsync(string secucode, CancellationToken ct = default)

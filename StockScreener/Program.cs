@@ -17,17 +17,19 @@ builder.Services.AddSingleton(new DatabaseService(connStr));
 builder.Services.AddSingleton(sp => new MacroDataService(sp.GetRequiredService<DatabaseService>(), repoRoot));
 builder.Services.AddSingleton<MarketFetchClient>();
 builder.Services.AddSingleton<AdjFactorCalculator>();
-builder.Services.AddSingleton<SyncCoordinator>();
 builder.Services.AddSingleton<ScreenerService>();
+builder.Services.AddSingleton<WatchlistService>();
+builder.Services.AddSingleton<MacNotifier>();
+builder.Services.AddSingleton<SyncCoordinator>();
 builder.Services.AddSingleton<ScheduledSyncService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ScheduledSyncService>());
 
 var app = builder.Build();
 
-// Ensure PostgreSQL schema exists idempotently (001 stock tables + 002 macro & scheduler tables)
+// Ensure PostgreSQL schema exists idempotently (001 stock + 002 macro & scheduler + 003 watchlist)
 {
     var db = app.Services.GetRequiredService<DatabaseService>();
-    foreach (string sqlFile in new[] { "001_init.sql", "002_macro_tables.sql" })
+    foreach (string sqlFile in new[] { "001_init.sql", "002_macro_tables.sql", "003_watchlist.sql" })
     {
         string sqlPath = Path.Combine(repoRoot, "StockScreener", "Sql", sqlFile);
         if (File.Exists(sqlPath))
@@ -70,8 +72,50 @@ app.MapGet("/api/overview", async (DatabaseService db, CancellationToken ct) =>
 app.MapGet("/api/macro-overview", async (MacroDataService macro, CancellationToken ct) =>
     Results.Ok(await macro.GetMacroOverviewAsync(ct)));
 
+app.MapGet("/api/macro/dashboard-data", async (MacroDataService macro, CancellationToken ct) =>
+    Results.Ok(await macro.GetDashboardDataAsync(ct)));
+
 app.MapGet("/api/macro-regime", async (MacroDataService macro, CancellationToken ct) =>
     Results.Ok(await macro.GetMacroRegimeBadgeFromDbAsync(ct)));
+
+app.MapGet("/api/watchlist", async (WatchlistService wl, CancellationToken ct) =>
+    Results.Ok(await wl.GetAllAsync(ct)));
+
+app.MapPost("/api/watchlist", async (WatchlistCreateRequest req, WatchlistService wl, CancellationToken ct) =>
+{
+    try
+    {
+        long id = await wl.CreateAsync(req, ct);
+        return Results.Ok(new { ok = true, id });
+    }
+    catch (ArgumentException ex)
+    {
+        return Results.BadRequest(new { ok = false, message = ex.Message });
+    }
+});
+
+app.MapPut("/api/watchlist/{id:long}", async (long id, WatchlistUpdateRequest req, WatchlistService wl, CancellationToken ct) =>
+{
+    bool ok = await wl.UpdateAsync(id, req, ct);
+    return ok ? Results.Ok(new { ok = true }) : Results.NotFound(new { ok = false, message = "记录不存在" });
+});
+
+app.MapDelete("/api/watchlist/{id:long}", async (long id, WatchlistService wl, CancellationToken ct) =>
+{
+    bool ok = await wl.DeleteAsync(id, ct);
+    return ok ? Results.Ok(new { ok = true }) : Results.NotFound(new { ok = false, message = "记录不存在" });
+});
+
+app.MapPost("/api/notify/test", async (MacNotifier notifier, ScreenerService screener, WatchlistService wl, MacroDataService macro, CancellationToken ct) =>
+{
+    var (sent, summary) = await notifier.NotifyPostSyncAsync(screener, wl, macro, ct);
+    if (!sent)
+    {
+        var (ok, msg) = await notifier.SendAsync("🐻 小笨熊选股系统", "桌面通知通道测试成功", "后台 15:10 / 17:30 同步后，出现 C2/C3 新信号或持仓预警将自动弹窗提醒。", ct);
+        return Results.Ok(new { ok, message = ok ? "测试通知已弹出（当前无紧急预警）" : msg });
+    }
+    return Results.Ok(new { ok = true, message = summary });
+});
 
 app.MapGet("/api/scheduler/status", async (ScheduledSyncService sched, CancellationToken ct) =>
     Results.Ok(await sched.GetStatusAsync(ct)));
@@ -169,56 +213,7 @@ app.MapGet("/api/sop/report", async (
     bool stockUpToDate = stockLatest.HasValue && stockLatest.Value >= targetDate;
 
     var gate = macroOv.LatestRegime;
-    bool isIce = gate.GateStatus == "GREEN_ICE";
-    bool isRed = gate.GateStatus == "RED_OVERHEAT";
-    bool isAmber = gate.GateStatus == "AMBER_WATCH";
-
-    string[] nonStar = ["SH_MAIN", "SZ_MAIN", "CHINEXT", "BSE"];
-    string[] allBoards = ["SH_MAIN", "STAR", "SZ_MAIN", "CHINEXT", "BSE"];
-
-    var c2Res = await screener.ScreenAsync(new ScreenerQuery(
-        Boards: nonStar, BreakoutMode: "ANY_WITHIN_ND", MinDrawdownPct: 20, HighLookbackDays: 250,
-        MinDaysBelowMa60: 20, MaxBreakDayRetPct: 5, MinMa60SlopePct: -4, MinTtmYieldPct: 2.5,
-        ExcludeSt: true, RequirePositiveFcf: true, RequirePositiveDeductProfit: true,
-        SortBy: "triggerDate", Limit: 50, SignalLookbackDays: winDays), ct);
-
-    var c3Res = await screener.ScreenAsync(new ScreenerQuery(
-        Boards: nonStar, BreakoutMode: "ANY_WITHIN_ND", MinDrawdownPct: 20, HighLookbackDays: 250,
-        MinDaysBelowMa60: 20, MaxBreakDayRetPct: 5, MinMa60SlopePct: null, MinTtmYieldPct: 2.0,
-        ExcludeSt: true, RequireNetCashPositive: true, RequirePositiveDeductProfit: true,
-        SortBy: "triggerDate", Limit: 50, SignalLookbackDays: winDays), ct);
-
-    var c5Res = await screener.ScreenAsync(new ScreenerQuery(
-        Boards: nonStar, BreakoutMode: "ANY_WITHIN_ND", MinDrawdownPct: 0, HighLookbackDays: 250,
-        MinDaysBelowMa60: 20, MaxBreakDayRetPct: 5, MinMa60SlopePct: null, MinTtmYieldPct: 2.0,
-        ExcludeSt: true, RequirePositiveFcf: true, RequirePositiveDeductProfit: true,
-        SortBy: "triggerDate", Limit: 50, SignalLookbackDays: winDays), ct);
-
-    var c1Res = await screener.ScreenAsync(new ScreenerQuery(
-        Boards: allBoards, BreakoutMode: "ANY_WITHIN_ND", MinDrawdownPct: 0, HighLookbackDays: 250,
-        MinDaysBelowMa60: 20, MaxBreakDayRetPct: 5, MinMa60SlopePct: -3, MinTtmYieldPct: 0,
-        ExcludeSt: true, SortBy: "triggerDate", Limit: 40, SignalLookbackDays: winDays), ct);
-
-    var c3Set = new HashSet<string>(c3Res.Rows.Select(r => r.Secucode), StringComparer.OrdinalIgnoreCase);
-    var bothRows = c2Res.Rows.Where(r => c3Set.Contains(r.Secucode)).ToList();
-
-    var pools = new List<SopPoolResult>();
-    if (isIce)
-    {
-        pools.Add(new("C5", "🎯 C5 地量高息狙击（地量冰点首选）", "全A换手MA20≤1.4% 冰点重击炮 · 实证60日胜率69.2% / 盈亏比5.55", 1, true, c5Res.MatchedTotal, c5Res.Rows));
-        pools.Add(new("C2_C3", "⭐ C2 ∩ C3 双料交集（最高质量核心池）", "同时满足自由现金流>0 + 净现金>0 + TTM≥2.5% + MA60走平", 2, true, bothRows.Count, bothRows));
-        pools.Add(new("C2", "🏆 C2 高息排雷主力", "实证60日胜率68.4% / 盈亏比4.89 · 侧重当期造血现金奶牛", 3, true, c2Res.MatchedTotal, c2Res.Rows));
-        pools.Add(new("C3", "🛡️ C3 净现金盾牌", "实证60日胜率64.8% / 盈亏比4.13 · 捞回高净现金消费/制造龙头", 4, true, c3Res.MatchedTotal, c3Res.Rows));
-        pools.Add(new("C1", "📈 C1 宽池形态守门（含科创板）", "纯技术+宏观 · 专门捕捉低分红科创/成长股底部反转", 5, true, c1Res.MatchedTotal, c1Res.Rows));
-    }
-    else
-    {
-        pools.Add(new("C2_C3", "⭐ C2 ∩ C3 双料交集（最高优先级）", "同时满足自由现金流>0 + 净现金>0 + TTM≥2.5% + MA60走平", 1, !isRed, bothRows.Count, bothRows));
-        pools.Add(new("C2", "🏆 C2 高息排雷主力", "实证60日胜率68.4% / 盈亏比4.89 · 水电/能源/重资产现金奶牛", 2, !isRed, c2Res.MatchedTotal, c2Res.Rows));
-        pools.Add(new("C3", "🛡️ C3 净现金盾牌", "实证60日胜率64.8% / 盈亏比4.13 · 高净现金消费/制造龙头（信号多3x）", 3, !isRed && !isAmber, c3Res.MatchedTotal, c3Res.Rows));
-        pools.Add(new("C1", "📈 C1 宽池形态守门（含科创板）", "实证60日胜率60.6% · 捕捉低分红科创/成长股右侧反转", 4, !isRed && !isAmber, c1Res.MatchedTotal, c1Res.Rows));
-        pools.Add(new("C5", "🎯 C5 地量高息狙击（冰点备用）", "仅当大盘进入全A换手MA20≤1.4%地量冰点时重仓启用", 5, false, c5Res.MatchedTotal, c5Res.Rows));
-    }
+    var (pools, _) = await screener.ScanSopPoolsAsync(winDays, ct, gate);
 
     string advice = gate.GateStatus switch
     {

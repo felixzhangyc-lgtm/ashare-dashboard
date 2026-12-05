@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>四维牛熊看板（PG 19 直连） · 小笨熊选股系统 v1.0</title>
+  <link rel="stylesheet" href="/styles.css?v=light9" />
+  <script src="/assets/echarts.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <h1>🐻 小笨熊选股系统 · 四维牛熊看板</h1>
+        <span class="badge badge-pg">PG 19 实时直连</span>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div id="mcGateBadge" class="macro-pill hidden"></div>
+      <a href="/" class="btn btn-primary btn-sm">← 选股工作台</a>
+      <a href="/watchlist.html" class="btn btn-ghost btn-sm">⭐ 持仓跟踪</a>
+      <a href="/data.html" class="btn btn-ghost btn-sm">🗄️ 数据管理</a>
+      <a href="/guide.html" class="btn btn-ghost btn-sm">📖 模型指南</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 顶部宏观状态与时间窗切换 -->
+    <section class="card" style="padding:12px 16px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+        <div id="mcSummaryText" class="subtext">正在从本地 PostgreSQL 19 加载 7 张宏观表...</div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span class="label-muted">图表默认窗口：</span>
+          <div class="seg-group" id="mcRangeGroup">
+            <button type="button" class="seg-btn" data-days="125" onclick="setMacroRange(125)">近6月</button>
+            <button type="button" class="seg-btn active" data-days="250" onclick="setMacroRange(250)">近1年</button>
+            <button type="button" class="seg-btn" data-days="750" onclick="setMacroRange(750)">近3年</button>
+            <button type="button" class="seg-btn" data-days="0" onclick="setMacroRange(0)">全部历史</button>
+          </div>
+          <a href="/macro-dashboard" target="_blank" class="btn btn-ghost btn-xs" style="text-decoration:none">原静态版 ↗</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 1. 四维牛熊景气度评分 -->
+    <section class="card">
+      <div class="section-header">
+        <div>
+          <h2>1. 四维牛熊综合景气度评分 &amp; 创业板指（<code>macro_regime_score</code>）</h2>
+          <p id="c1Sub" class="subtext">≥55 牛市 / 35~55 震荡 / &lt;35 熊市 · 反过热闸门 ≥60 禁买</p>
+        </div>
+        <span id="c1Badge" class="badge badge-pg">-</span>
+      </div>
+      <div id="chartRegime" class="macro-chart"></div>
+    </section>
+
+    <!-- 2 & 3. 全A换手率 & 创业板换手率 -->
+    <div class="two-col-grid" style="margin-bottom:16px">
+      <section class="card" style="margin-bottom:0">
+        <div class="section-header">
+          <div>
+            <h2>2. 全A换手率顶底温度计（<code>macro_ashare_turnover</code>）</h2>
+            <p class="subtext">MA20 &gt; 2.2% 过热禁买 ｜ ≤ 1.4% 地量冰点重击区</p>
+          </div>
+          <span id="c2Badge" class="badge badge-pg">-</span>
+        </div>
+        <div id="chartAshareTurn" class="macro-chart"></div>
+      </section>
+
+      <section class="card" style="margin-bottom:0">
+        <div class="section-header">
+          <div>
+            <h2>3. 创业板换手率顶底温度计（<code>macro_chinext_turnover</code>）</h2>
+            <p class="subtext">创业板指与日换手率 MA5 / MA20 周期位置</p>
+          </div>
+          <span id="c3Badge" class="badge badge-pg">-</span>
+        </div>
+        <div id="chartChinextTurn" class="macro-chart"></div>
+      </section>
+    </div>
+
+    <!-- 4 & 6. 两融回撤 & 成长vs红利 -->
+    <div class="two-col-grid" style="margin-bottom:16px">
+      <section class="card" style="margin-bottom:0">
+        <div class="section-header">
+          <div>
+            <h2>4. 全市场两融余额回撤速度（<code>macro_margin_drawdown</code>）</h2>
+            <p class="subtext">融资余额（亿）与近 1 年高点回撤幅度（%）</p>
+          </div>
+          <span id="c4Badge" class="badge badge-pg">-</span>
+        </div>
+        <div id="chartMarginDd" class="macro-chart"></div>
+      </section>
+
+      <section class="card" style="margin-bottom:0">
+        <div class="section-header">
+          <div>
+            <h2>5. 成长（科创50+创指ETF）vs 红利低波（<code>macro_tech_vs_dividend</code>）</h2>
+            <p class="subtext">今年以来累计收益与风格剪刀差（百分点）</p>
+          </div>
+          <span id="c5Badge" class="badge badge-pg">-</span>
+        </div>
+        <div id="chartTechDiv" class="macro-chart"></div>
+      </section>
+    </div>
+
+    <!-- 6. 申万一级行业融资近20日净流入 & 累计趋势 -->
+    <div class="two-col-grid">
+      <section class="card" style="margin-bottom:0">
+        <div class="section-header">
+          <div>
+            <h2>6A. 申万一级行业近 20 日融资净流入排行（与个股选股实时联动）</h2>
+            <p class="subtext">数据来自 <code>macro_industry_margin_l1</code>（亿元）</p>
+          </div>
+        </div>
+        <div id="chartIndBar" class="macro-chart" style="height:400px"></div>
+      </section>
+
+      <section class="card" style="margin-bottom:0">
+        <div class="section-header">
+          <div>
+            <h2>6B. 2025 以来行业累计融资净买入 Top6 / Bottom4 趋势</h2>
+            <p class="subtext">跟踪中长期杠杆资金主线切换（亿元）</p>
+          </div>
+        </div>
+        <div id="chartIndTrend" class="macro-chart" style="height:400px"></div>
+      </section>
+    </div>
+  </main>
+
+  <script src="/macro.js?v=light9"></script>
+</body>
+</html>

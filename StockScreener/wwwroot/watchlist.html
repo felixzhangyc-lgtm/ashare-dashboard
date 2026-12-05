@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>持仓与观察跟踪 · 小笨熊选股系统 v1.0</title>
+  <link rel="stylesheet" href="/styles.css?v=light9" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <h1>🐻 小笨熊选股系统 · 持仓与观察跟踪</h1>
+        <span class="badge badge-pg">PG 19</span>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div id="wlGateBadge" class="macro-pill hidden"></div>
+      <a href="/" class="btn btn-primary btn-sm">← 选股工作台</a>
+      <a href="/data.html" class="btn btn-ghost btn-sm">🗄️ 数据管理</a>
+      <a href="/macro.html" class="btn btn-ghost btn-sm">📊 四维牛熊</a>
+      <a href="/guide.html" class="btn btn-ghost btn-sm">📖 模型指南</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- KPI 概览 -->
+    <section class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">当前持仓标的</div>
+        <div id="kpiHoldings" class="stat-value mono">-</div>
+        <div id="kpiAvgPnl" class="stat-sub">平均浮盈亏：-</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">重点观察池</div>
+        <div id="kpiWatching" class="stat-value mono">-</div>
+        <div class="stat-sub">自动盯盘买点区间与回踩状态</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">SOP 纪律预警</div>
+        <div id="kpiAlerts" class="stat-value mono">-</div>
+        <div class="stat-sub">-12%硬止损 / 连5日破MA60下5% / +20%止盈</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">已平仓归档</div>
+        <div id="kpiClosed" class="stat-value mono">-</div>
+        <div class="stat-sub">保留历史交易复盘记录</div>
+      </div>
+    </section>
+
+    <!-- 快速录入卡片 -->
+    <section class="card">
+      <div class="section-header">
+        <div>
+          <h2>添加持仓 / 观察标的</h2>
+          <p class="subtext">录入后每日收盘自动对照 PG 19 最新前复权 MA60 与宏观闸门，触发止盈、-12% 硬止损或连续 5 日破 MA60 下 5% 时自动高亮预警并推送 macOS 桌面通知。</p>
+        </div>
+        <button class="btn btn-ghost btn-sm" onclick="loadWatchlist()">🔄 刷新盯盘</button>
+      </div>
+
+      <div class="wl-add-grid">
+        <div class="field">
+          <label>股票代码（6位或带后缀）</label>
+          <input id="wlCode" type="text" placeholder="如 002406 或 600612.SH" />
+        </div>
+        <div class="field">
+          <label>跟踪状态</label>
+          <select id="wlStatus">
+            <option value="HOLDING" selected>持仓中（启用止盈/宽止损监控）</option>
+            <option value="WATCHING">观察中（盯盘买点区）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>模型来源</label>
+          <select id="wlModel">
+            <option value="C2_C3">⭐ C2∩C3 双料交集</option>
+            <option value="C2" selected>🏆 C2 高息排雷主力</option>
+            <option value="C3">🛡️ C3 净现金盾牌</option>
+            <option value="C5">🎯 C5 地量高息狙击</option>
+            <option value="C1">📈 C1 宽池守门</option>
+            <option value="MANUAL">手动添加</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>买入/观察价（留空取最新收盘）</label>
+          <input id="wlPrice" type="number" step="0.01" placeholder="留空自动填入最新价" />
+        </div>
+        <div class="field">
+          <label>买入/观察日期（留空取最新日）</label>
+          <input id="wlDate" type="date" />
+        </div>
+        <div class="field">
+          <label>备注（如动态股息测算结论）</label>
+          <input id="wlNotes" type="text" placeholder="例如：AI测算动态股息4.5%，净现金充裕" />
+        </div>
+        <div class="field" style="justify-content:flex-end">
+          <button class="btn btn-primary" onclick="addWatchlistItem()">➕ 加入跟踪</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 跟踪列表 -->
+    <section class="card">
+      <div class="section-header">
+        <div class="seg-group" id="wlFilterGroup">
+          <button type="button" class="seg-btn active" data-filter="ACTIVE" onclick="setWlFilter('ACTIVE')">持仓与观察</button>
+          <button type="button" class="seg-btn" data-filter="HOLDING" onclick="setWlFilter('HOLDING')">仅持仓</button>
+          <button type="button" class="seg-btn" data-filter="WATCHING" onclick="setWlFilter('WATCHING')">仅观察</button>
+          <button type="button" class="seg-btn" data-filter="CLOSED" onclick="setWlFilter('CLOSED')">已平仓归档</button>
+        </div>
+        <span class="subtext">纪律基准：-12% 硬止损 ｜ 连续 5 日收盘 &lt; MA60×0.95 宽止损 ｜ +20% 或红灯过热止盈 ｜ 40~60 交易日收获窗</span>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>代码 / 名称</th>
+              <th>状态 / 模型</th>
+              <th>买入价 / 日期</th>
+              <th>最新价 / 盈亏</th>
+              <th>持有周期</th>
+              <th>MA60 偏离 / 破位计数</th>
+              <th>SOP 纪律预警</th>
+              <th>备注</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="wlTbody">
+            <tr><td colspan="9" class="empty-cell">加载持仓与观察数据中...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/watchlist.js?v=light9"></script>
+</body>
+</html>

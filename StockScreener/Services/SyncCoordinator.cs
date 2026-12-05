@@ -10,6 +10,9 @@ public sealed class SyncCoordinator
     private readonly MarketFetchClient _client;
     private readonly AdjFactorCalculator _adjCalc;
     private readonly MacroDataService _macro;
+    private readonly ScreenerService _screener;
+    private readonly WatchlistService _watchlist;
+    private readonly MacNotifier _notifier;
 
     private readonly object _stateLock = new();
     private readonly ConcurrentDictionary<Guid, Channel<SyncProgressEvent>> _subscribers = new();
@@ -22,12 +25,22 @@ public sealed class SyncCoordinator
         0, 0, 0, 0, "等待手动触发同步任务",
         null, null, 0, null, []);
 
-    public SyncCoordinator(DatabaseService db, MarketFetchClient client, AdjFactorCalculator adjCalc, MacroDataService macro)
+    public SyncCoordinator(
+        DatabaseService db,
+        MarketFetchClient client,
+        AdjFactorCalculator adjCalc,
+        MacroDataService macro,
+        ScreenerService screener,
+        WatchlistService watchlist,
+        MacNotifier notifier)
     {
         _db = db;
         _client = client;
         _adjCalc = adjCalc;
         _macro = macro;
+        _screener = screener;
+        _watchlist = watchlist;
+        _notifier = notifier;
     }
 
     public SyncProgressEvent GetSnapshot()
@@ -192,6 +205,17 @@ public sealed class SyncCoordinator
 
             var fin = DateTimeOffset.UtcNow;
             Log("OK", $"任务 {jobType} 全部完成！总耗时 {(fin - startedAt).TotalSeconds:F1} 秒。");
+
+            if (jobType is "FULL_DAILY_BOTH" or "DAILY_INCREMENTAL" or "SMART_INCREMENTAL")
+            {
+                try
+                {
+                    var (sent, noteMsg) = await _notifier.NotifyPostSyncAsync(_screener, _watchlist, _macro, CancellationToken.None);
+                    Log(sent ? "OK" : "INFO", $"[桌面提醒] {noteMsg}");
+                }
+                catch { }
+            }
+
             UpdateState("COMPLETED", "DONE", "已完成", _current.TotalItems, _current.TotalItems, _current.FailedItems, "同步任务已完成", fin);
             await PersistJobAsync(jobId, jobType, "COMPLETED", "DONE", _current.TotalItems, _current.TotalItems, _current.FailedItems, "同步完成", startedAt, fin);
         }

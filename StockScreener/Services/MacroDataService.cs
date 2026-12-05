@@ -129,6 +129,240 @@ public sealed class MacroDataService
         return new MacroOverviewStats(total, list, badge);
     }
 
+    /// <summary>
+    /// 直接从 PostgreSQL 19 的 7 张 macro_* 表读取全量时序数据，驱动动态四维牛熊看板（/macro.html），彻底摆脱静态 CSV 依赖。
+    /// </summary>
+    public async Task<object> GetDashboardDataAsync(CancellationToken ct = default)
+    {
+        await using var conn = await _db.OpenConnectionAsync(ct);
+        var badge = await GetMacroRegimeBadgeFromDbAsync(ct);
+
+        // 1. 四维牛熊景气度 (macro_regime_score)
+        var regime = new List<object>();
+        await using (var cmd = new NpgsqlCommand("""
+            SELECT trade_date, chinext_close, chinext_ma60, composite_score, composite_ma5,
+                   trend_score, margin_level_score, margin_growth_score, turnover_heat_score,
+                   regime_state, transition_signal, pulse_hint
+            FROM macro_regime_score
+            ORDER BY trade_date ASC
+            """, conn))
+        await using (var rdr = await cmd.ExecuteReaderAsync(ct))
+        {
+            while (await rdr.ReadAsync(ct))
+            {
+                regime.Add(new
+                {
+                    date = rdr.GetFieldValue<DateOnly>(0).ToString("yyyy-MM-dd"),
+                    chinextClose = rdr.IsDBNull(1) ? (double?)null : (double)rdr.GetDecimal(1),
+                    chinextMa60 = rdr.IsDBNull(2) ? (double?)null : (double)rdr.GetDecimal(2),
+                    score = rdr.IsDBNull(3) ? (double?)null : (double)rdr.GetDecimal(3),
+                    scoreMa5 = rdr.IsDBNull(4) ? (double?)null : (double)rdr.GetDecimal(4),
+                    trendScore = rdr.IsDBNull(5) ? (double?)null : (double)rdr.GetDecimal(5),
+                    marginLevelScore = rdr.IsDBNull(6) ? (double?)null : (double)rdr.GetDecimal(6),
+                    marginGrowthScore = rdr.IsDBNull(7) ? (double?)null : (double)rdr.GetDecimal(7),
+                    turnoverHeatScore = rdr.IsDBNull(8) ? (double?)null : (double)rdr.GetDecimal(8),
+                    state = rdr.IsDBNull(9) ? null : rdr.GetString(9),
+                    signal = rdr.IsDBNull(10) ? null : rdr.GetString(10),
+                    pulse = rdr.IsDBNull(11) ? null : rdr.GetString(11)
+                });
+            }
+        }
+
+        // 2. 全A换手率顶底周期 (macro_ashare_turnover)
+        var ashareTurn = new List<object>();
+        await using (var cmd = new NpgsqlCommand("""
+            SELECT trade_date, sh_index_close, total_amount_yi, turnover_pct, turnover_ma5_pct,
+                   turnover_ma20_pct, percentile_5y_pct, temp_state, cycle_signal
+            FROM macro_ashare_turnover
+            ORDER BY trade_date ASC
+            """, conn))
+        await using (var rdr = await cmd.ExecuteReaderAsync(ct))
+        {
+            while (await rdr.ReadAsync(ct))
+            {
+                ashareTurn.Add(new
+                {
+                    date = rdr.GetFieldValue<DateOnly>(0).ToString("yyyy-MM-dd"),
+                    shClose = rdr.IsDBNull(1) ? (double?)null : (double)rdr.GetDecimal(1),
+                    amountYi = rdr.IsDBNull(2) ? (double?)null : (double)rdr.GetDecimal(2),
+                    turnover = rdr.IsDBNull(3) ? (double?)null : (double)rdr.GetDecimal(3),
+                    ma5 = rdr.IsDBNull(4) ? (double?)null : (double)rdr.GetDecimal(4),
+                    ma20 = rdr.IsDBNull(5) ? (double?)null : (double)rdr.GetDecimal(5),
+                    pct5y = rdr.IsDBNull(6) ? (double?)null : (double)rdr.GetDecimal(6),
+                    tempState = rdr.IsDBNull(7) ? null : rdr.GetString(7),
+                    signal = rdr.IsDBNull(8) ? null : rdr.GetString(8)
+                });
+            }
+        }
+
+        // 3. 创业板换手率顶底周期 (macro_chinext_turnover)
+        var chinextTurn = new List<object>();
+        await using (var cmd = new NpgsqlCommand("""
+            SELECT trade_date, chinext_index_close, amount_yi, turnover_pct, turnover_ma5_pct,
+                   turnover_ma20_pct, percentile_5y_pct, temp_state
+            FROM macro_chinext_turnover
+            ORDER BY trade_date ASC
+            """, conn))
+        await using (var rdr = await cmd.ExecuteReaderAsync(ct))
+        {
+            while (await rdr.ReadAsync(ct))
+            {
+                chinextTurn.Add(new
+                {
+                    date = rdr.GetFieldValue<DateOnly>(0).ToString("yyyy-MM-dd"),
+                    close = rdr.IsDBNull(1) ? (double?)null : (double)rdr.GetDecimal(1),
+                    amountYi = rdr.IsDBNull(2) ? (double?)null : (double)rdr.GetDecimal(2),
+                    turnover = rdr.IsDBNull(3) ? (double?)null : (double)rdr.GetDecimal(3),
+                    ma5 = rdr.IsDBNull(4) ? (double?)null : (double)rdr.GetDecimal(4),
+                    ma20 = rdr.IsDBNull(5) ? (double?)null : (double)rdr.GetDecimal(5),
+                    pct5y = rdr.IsDBNull(6) ? (double?)null : (double)rdr.GetDecimal(6),
+                    tempState = rdr.IsDBNull(7) ? null : rdr.GetString(7)
+                });
+            }
+        }
+
+        // 4. 全市场两融余额回撤速度 (macro_margin_drawdown)
+        var marginDd = new List<object>();
+        await using (var cmd = new NpgsqlCommand("""
+            SELECT trade_date, fin_balance_yi, drawdown_1y_pct, drawdown_chg_20d_pp, chinext_close, fin_netbuy_yi
+            FROM macro_margin_drawdown
+            ORDER BY trade_date ASC
+            """, conn))
+        await using (var rdr = await cmd.ExecuteReaderAsync(ct))
+        {
+            while (await rdr.ReadAsync(ct))
+            {
+                marginDd.Add(new
+                {
+                    date = rdr.GetFieldValue<DateOnly>(0).ToString("yyyy-MM-dd"),
+                    finBalanceYi = rdr.IsDBNull(1) ? (double?)null : (double)rdr.GetDecimal(1),
+                    drawdownPct = rdr.IsDBNull(2) ? (double?)null : (double)rdr.GetDecimal(2),
+                    chg20dPp = rdr.IsDBNull(3) ? (double?)null : (double)rdr.GetDecimal(3),
+                    chinextClose = rdr.IsDBNull(4) ? (double?)null : (double)rdr.GetDecimal(4),
+                    netbuyYi = rdr.IsDBNull(5) ? (double?)null : (double)rdr.GetDecimal(5)
+                });
+            }
+        }
+
+        // 5. 成长 vs 红利低波 (macro_tech_vs_dividend)
+        var techDiv = new List<object>();
+        await using (var cmd = new NpgsqlCommand("""
+            SELECT trade_date, growth_combo_ret_pct, dividend_ret_pct, spread_pp
+            FROM macro_tech_vs_dividend
+            ORDER BY trade_date ASC
+            """, conn))
+        await using (var rdr = await cmd.ExecuteReaderAsync(ct))
+        {
+            while (await rdr.ReadAsync(ct))
+            {
+                techDiv.Add(new
+                {
+                    date = rdr.GetFieldValue<DateOnly>(0).ToString("yyyy-MM-dd"),
+                    growthRet = rdr.IsDBNull(1) ? (double?)null : (double)rdr.GetDecimal(1),
+                    divRet = rdr.IsDBNull(2) ? (double?)null : (double)rdr.GetDecimal(2),
+                    spread = rdr.IsDBNull(3) ? (double?)null : (double)rdr.GetDecimal(3)
+                });
+            }
+        }
+
+        // 6. 申万一级行业融资：最新累计排名 + 近20日净流入排名 + Top6/Bottom4 时序曲线
+        var indDates = new List<DateOnly>();
+        await using (var cmd = new NpgsqlCommand("SELECT DISTINCT trade_date FROM macro_industry_margin_l1 ORDER BY trade_date ASC", conn))
+        await using (var rdr = await cmd.ExecuteReaderAsync(ct))
+        {
+            while (await rdr.ReadAsync(ct))
+                indDates.Add(rdr.GetFieldValue<DateOnly>(0));
+        }
+
+        var industryRankings = new List<object>();
+        var industrySeries = new Dictionary<string, List<double?>>();
+        var indDateStrs = indDates.Select(d => d.ToString("yyyy-MM-dd")).ToList();
+
+        if (indDates.Count >= 2)
+        {
+            var latestDt = indDates[^1];
+            var dt20Ago = indDates[Math.Max(0, indDates.Count - 21)];
+            var latestMap = new Dictionary<string, double>();
+            var agoMap = new Dictionary<string, double>();
+
+            await using (var cmd = new NpgsqlCommand("""
+                SELECT trade_date, industry_l1, cumulative_netbuy_yi
+                FROM macro_industry_margin_l1
+                WHERE trade_date IN (@d1, @d2) AND industry_l1 <> 'ETF及非个股'
+                """, conn))
+            {
+                cmd.Parameters.AddWithValue("d1", latestDt);
+                cmd.Parameters.AddWithValue("d2", dt20Ago);
+                await using var rdr = await cmd.ExecuteReaderAsync(ct);
+                while (await rdr.ReadAsync(ct))
+                {
+                    if (rdr.IsDBNull(2)) continue;
+                    var dt = rdr.GetFieldValue<DateOnly>(0);
+                    string ind = rdr.GetString(1);
+                    double v = (double)rdr.GetDecimal(2);
+                    if (dt == latestDt) latestMap[ind] = v;
+                    else agoMap[ind] = v;
+                }
+            }
+
+            var ranked = latestMap
+                .Select(kv => new
+                {
+                    industry = kv.Key,
+                    cumYi = Math.Round(kv.Value, 2),
+                    delta20dYi = Math.Round(kv.Value - agoMap.GetValueOrDefault(kv.Key, kv.Value), 2)
+                })
+                .OrderByDescending(x => x.delta20dYi)
+                .ToList();
+
+            industryRankings.AddRange(ranked);
+
+            // Pick Top 6 + Bottom 4 by cumulative for multi-line trend chart
+            var byCum = ranked.OrderByDescending(x => x.cumYi).ToList();
+            var featuredInds = byCum.Take(6).Concat(byCum.TakeLast(4)).Select(x => x.industry).Distinct().ToArray();
+
+            if (featuredInds.Length > 0)
+            {
+                var dateIdx = indDates.Select((d, idx) => (d, idx)).ToDictionary(x => x.d, x => x.idx);
+                foreach (var ind in featuredInds)
+                    industrySeries[ind] = Enumerable.Repeat<double?>(null, indDates.Count).ToList();
+
+                await using var cmd = new NpgsqlCommand("""
+                    SELECT trade_date, industry_l1, cumulative_netbuy_yi
+                    FROM macro_industry_margin_l1
+                    WHERE industry_l1 = ANY(@inds)
+                    ORDER BY trade_date ASC
+                    """, conn);
+                cmd.Parameters.AddWithValue("inds", featuredInds);
+                await using var rdr = await cmd.ExecuteReaderAsync(ct);
+                while (await rdr.ReadAsync(ct))
+                {
+                    if (rdr.IsDBNull(2)) continue;
+                    var dt = rdr.GetFieldValue<DateOnly>(0);
+                    string ind = rdr.GetString(1);
+                    if (dateIdx.TryGetValue(dt, out int idx))
+                        industrySeries[ind][idx] = Math.Round((double)rdr.GetDecimal(2), 2);
+                }
+            }
+        }
+
+        return new
+        {
+            badge,
+            regime,
+            ashareTurnover = ashareTurn,
+            chinextTurnover = chinextTurn,
+            marginDrawdown = marginDd,
+            techVsDividend = techDiv,
+            industry = new
+            {
+                dates = indDateStrs,
+                rankings = industryRankings,
+                series = industrySeries
+            }
+        };
+    }
+
     public async Task<MacroRegimeBadge> GetMacroRegimeBadgeFromDbAsync(CancellationToken ct = default)
     {
         try

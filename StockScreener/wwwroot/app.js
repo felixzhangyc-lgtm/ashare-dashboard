@@ -21,6 +21,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   loadMacroBadge();
+  loadWatchlistBadge();
   loadOverview();
   connectSse();
   runScreener();
@@ -28,6 +29,18 @@ document.addEventListener('DOMContentLoaded', () => {
   const qStock = new URLSearchParams(window.location.search).get('stock');
   if (qStock) openStockDetail(qStock);
 });
+
+async function loadWatchlistBadge() {
+  try {
+    const res = await fetch('/api/watchlist');
+    const d = await res.json();
+    const el = document.getElementById('wlAlertBadge');
+    if (el && (d.alertCount || 0) > 0) {
+      el.textContent = d.alertCount;
+      el.classList.remove('hidden');
+    }
+  } catch (_) {}
+}
 
 function switchTab(tabName) {
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
@@ -406,11 +419,11 @@ function renderScreenerTable(rows) {
     return `<tr class="clickable" onclick="openStockDetail('${esc(r.secucode)}')">
       <td>
         <div class="cell-main">${esc(r.name)} <span class="mono" style="color:var(--muted);font-weight:400">${esc(r.symbol)}</span></div>
-        <div class="cell-sub mono">${esc(r.secucode)}</div>
+        <div class="cell-sub mono">${esc(r.secucode)} <button type="button" class="mini-star" onclick="event.stopPropagation(); quickTrackStock('${esc(r.secucode)}', '${esc(r.name)}', ${r.latestClose || 0})" title="加入持仓/观察跟踪">⭐跟踪</button></div>
       </td>
       <td>
-        <span class="badge ${bd.cls}">${bd.text}</span>
-        <div class="cell-sub">${esc(r.industry || '-')}</div>
+        <span class="badge ${bd.cls}">${bd.text}</span> <span class="subtext">${esc(r.industry || '-')}</span>
+        ${r.industryMarginTag ? `<div class="cell-sub mono ${(r.industryMarginDelta20dYi || 0) >= 0 ? 'text-green' : 'text-red'}">${esc(r.industryMarginTag)}</div>` : ''}
       </td>
       <td class="num mono">
         <div class="cell-main">${fmtNum(r.latestClose, 2)}</div>
@@ -446,8 +459,8 @@ function renderScreenerTable(rows) {
         <div class="cell-sub">覆息 ${r.fcfToTtmDividendRatio != null ? `${fmtNum(r.fcfToTtmDividendRatio, 2)}x` : '-'}</div>
       </td>
       <td class="num mono">
-        <div class="cell-main">${r.roeDeductPct != null ? `${fmtNum(r.roeDeductPct, 1)}%` : '-'}</div>
-        <div class="cell-sub">负债率 ${r.debtToAssetPct != null ? `${fmtNum(r.debtToAssetPct, 1)}%` : '-'}</div>
+        <div class="cell-main ${r.deductProfitYoyPct == null ? '' : r.deductProfitYoyPct >= 0 ? 'text-green' : 'text-red'}">${r.deductProfitYoyPct != null ? `扣非${fmtSigned(r.deductProfitYoyPct, 1)}%` : '-'}</div>
+        <div class="cell-sub">ROE ${r.roeDeductPct != null ? `${fmtNum(r.roeDeductPct, 1)}%` : '-'} · 债 ${r.debtToAssetPct != null ? `${fmtNum(r.debtToAssetPct, 0)}%` : '-'}</div>
       </td>
     </tr>`;
   }).join('');
@@ -696,7 +709,7 @@ async function copyAiPrompt() {
     `- 最新收盘价：${fmtNum(s.latestClose, 2)} 元，总市值：${s.totalCapYuan ? (s.totalCapYuan / 1e8).toFixed(2) : '-'} 亿元，PE(TTM)：${fmtNum(s.peTtm, 2)}，PB：${fmtNum(s.pb, 2)}`,
     `- 技术面状态：${m?.breakoutTag || '-'}，MA60=${fmtNum(m?.ma60Qfq, 2)}，距高点回撤 ${fmtNum(m?.drawdownFromHighPct, 1)}%`,
     `- 客观 TTM 股息率：${m?.ttmDividendYieldPct != null ? m.ttmDividendYieldPct.toFixed(2) + '%' : '无'}（近12月已实施分红总额 ${m?.ttmDividendTotalYi ?? '-'} 亿）${m?.latestPendingPlan ? `；未实施预案：${m.latestPendingPlan}` : ''}`,
-    `- 最新财报(${fin?.reportDate || '-'})：货币资金 ${m?.monetaryFundsYi ?? '-'} 亿，有息负债 ${m?.interestBearingDebtYi ?? '-'} 亿，净现金 ${m?.netCashYi ?? '-'} 亿，现金短债比 ${m?.cashToShortDebt ?? '-'}，自由现金流 ${m?.freeCashFlowYi ?? '-'} 亿，扣非ROE ${fmtNum(m?.roeDeductPct, 1)}%，商誉占净资产 ${fmtNum(m?.goodwillToEquityPct, 2)}%`,
+    `- 最新财报(${fin?.reportDate || '-'})：扣非净利同比 ${m?.deductProfitYoyPct != null ? fmtSigned(m.deductProfitYoyPct, 1) + '%' : '-'}，货币资金 ${m?.monetaryFundsYi ?? '-'} 亿，有息负债 ${m?.interestBearingDebtYi ?? '-'} 亿，净现金 ${m?.netCashYi ?? '-'} 亿，现金短债比 ${m?.cashToShortDebt ?? '-'}，自由现金流 ${m?.freeCashFlowYi ?? '-'} 亿，扣非ROE ${fmtNum(m?.roeDeductPct, 1)}%，商誉占净资产 ${fmtNum(m?.goodwillToEquityPct, 2)}%`,
     ``,
     `请重点分析：1）最新经营与业绩趋势（有无周期拐点或一次性损益）；2）公司分红政策、派息率稳定性与资本开支高峰是否过去；3）保守/中性/乐观三种情景下的动态股息率测算与核心风险点。`
   ].join('\n');
@@ -706,6 +719,34 @@ async function copyAiPrompt() {
     showToast('已复制个股分析 Prompt！直接粘贴给 AI 即可测算动态股息率');
   } catch {
     showToast('复制失败，请检查浏览器剪贴板权限');
+  }
+}
+
+async function quickTrackStock(secucode, name, latestClose) {
+  const mode = confirm(`将【${name} (${secucode})】加入跟踪：\n点「确定」= 加入「持仓中」（启用-12%/MA60宽止损预警）\n点「取消」= 加入「观察中」`)
+    ? 'HOLDING' : 'WATCHING';
+  await saveWatchlistQuick(secucode, name, mode, latestClose > 0 ? latestClose : null);
+}
+
+async function quickAddFromDrawer(status) {
+  if (!currentDetail) return;
+  const s = currentDetail.stock;
+  await saveWatchlistQuick(s.secucode, s.name, status, s.latestClose);
+}
+
+async function saveWatchlistQuick(secucode, name, status, defaultPrice) {
+  try {
+    const res = await fetch('/api/watchlist', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ secucode, status, entryPrice: defaultPrice || null, modelTag: 'SCREENER' })
+    });
+    const data = await res.json();
+    if (!res.ok) { showToast(data.message || '添加失败'); return; }
+    showToast(`已将【${name}】加入「${status === 'HOLDING' ? '持仓跟踪' : '重点观察'}」`);
+    loadWatchlistBadge();
+  } catch (err) {
+    showToast('添加失败：' + err.message);
   }
 }
 

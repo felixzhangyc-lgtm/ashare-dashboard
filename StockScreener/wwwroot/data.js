@@ -283,8 +283,8 @@ function renderSopPoolTabsAndTable() {
         <div class="cell-sub mono">${escapeHtml(s.secucode)}</div>
       </td>
       <td>
-        <span class="badge">${escapeHtml(BOARD_LABELS[s.board] || s.board)}</span>
-        <div class="cell-sub">${escapeHtml(s.industry || '-')}</div>
+        <span class="badge">${escapeHtml(BOARD_LABELS[s.board] || s.board)}</span> <span class="subtext">${escapeHtml(s.industry || '-')}</span>
+        ${s.industryMarginTag ? `<div class="cell-sub mono ${(s.industryMarginDelta20dYi || 0) >= 0 ? 'text-green' : 'text-red'}">${escapeHtml(s.industryMarginTag)}</div>` : ''}
       </td>
       <td class="mono">
         <div class="cell-main">${fmtDec(s.latestClose, 2)}</div>
@@ -309,12 +309,13 @@ function renderSopPoolTabsAndTable() {
       </td>
       <td class="mono ${(s.freeCashFlowYi || 0) > 0 ? 'text-green' : 'text-red'}">
         ${s.freeCashFlowYi != null ? (s.freeCashFlowYi > 0 ? '+' : '') + s.freeCashFlowYi.toFixed(2) + '亿' : '-'}
-        <div class="cell-sub">覆息 ${s.fcfToTtmDividendRatio != null ? s.fcfToTtmDividendRatio.toFixed(2) + 'x' : '-'}</div>
+        <div class="cell-sub">${s.deductProfitYoyPct != null ? `扣非${fmtSigned(s.deductProfitYoyPct, 1)}%` : `覆息 ${s.fcfToTtmDividendRatio != null ? s.fcfToTtmDividendRatio.toFixed(2) + 'x' : '-'}`}</div>
       </td>
       <td>
-        <div style="display:flex;gap:5px">
-          <button class="btn btn-primary btn-xs" onclick="copySingleStockPrompt('${escapeHtml(cur.key)}', ${idx})">🤖 复制Prompt</button>
-          <a href="/?stock=${encodeURIComponent(s.secucode)}" class="btn btn-ghost btn-xs" style="text-decoration:none">📈 看K线</a>
+        <div style="display:flex;gap:5px;flex-wrap:wrap">
+          <button class="btn btn-primary btn-xs" onclick="copySingleStockPrompt('${escapeHtml(cur.key)}', ${idx})">🤖 Prompt</button>
+          <button class="btn btn-ghost btn-xs" onclick="trackFromSop('${escapeHtml(s.secucode)}', '${escapeHtml(s.name)}', '${escapeHtml(cur.key)}', ${s.latestClose || 0})">⭐ 跟踪</button>
+          <a href="/?stock=${encodeURIComponent(s.secucode)}" class="btn btn-ghost btn-xs" style="text-decoration:none">📈 K线</a>
         </div>
       </td>
     </tr>
@@ -342,7 +343,7 @@ async function copyCurrentPoolPrompt() {
 
   topRows.forEach((s, i) => {
     lines.push(
-      `${i + 1}. ${s.name}（${s.secucode}，${BOARD_LABELS[s.board] || s.board}/${s.industry || '未知行业'}）| 现价 ${fmtDec(s.latestClose, 2)} 元，总市值 ${fmtDec(s.totalCapYi, 1)} 亿，PE ${fmtDec(s.peTtm, 1)}，PB ${fmtDec(s.pb, 2)} | ${s.breakoutTag}${s.entryStatusTag ? ` [${s.entryStatusTag}]` : ''}${s.daysSinceBreak > 0 && s.retSinceTriggerPct != null ? `（触发至今${fmtSigned(s.retSinceTriggerPct, 1)}%）` : ''}（触发日涨${fmtSigned(s.breakDayRetPct, 1)}%，MA60斜率${fmtSigned(s.ma60Slope20dPct, 1)}%，回撤-${fmtDec(s.drawdownFromHighPct, 1)}%，筑底${s.daysBelowBeforeBreak}日）| 客观TTM股息率 ${fmtDec(s.ttmDividendYieldPct, 2)}% | 净现金 ${fmtSigned(s.netCashYi, 1)} 亿，现金短债比 ${s.cashToShortDebt != null ? (s.cashToShortDebt >= 99 ? '无短债' : s.cashToShortDebt.toFixed(2) + 'x') : '-'}，自由现金流 ${fmtSigned(s.freeCashFlowYi, 2)} 亿，扣非ROE ${fmtDec(s.roeDeductPct, 1)}%，商誉占比 ${fmtDec(s.goodwillToEquityPct, 1)}%${s.latestPendingPlan ? ` | 最新预案：${s.latestPendingPlan}` : ''}`
+      `${i + 1}. ${s.name}（${s.secucode}，${BOARD_LABELS[s.board] || s.board}/${s.industry || '未知行业'}${s.industryMarginTag ? ` · ${s.industryMarginTag}` : ''}）| 现价 ${fmtDec(s.latestClose, 2)} 元，总市值 ${fmtDec(s.totalCapYi, 1)} 亿，PE ${fmtDec(s.peTtm, 1)}，PB ${fmtDec(s.pb, 2)} | ${s.breakoutTag}${s.entryStatusTag ? ` [${s.entryStatusTag}]` : ''}${s.daysSinceBreak > 0 && s.retSinceTriggerPct != null ? `（触发至今${fmtSigned(s.retSinceTriggerPct, 1)}%）` : ''}（触发日涨${fmtSigned(s.breakDayRetPct, 1)}%，MA60斜率${fmtSigned(s.ma60Slope20dPct, 1)}%，回撤-${fmtDec(s.drawdownFromHighPct, 1)}%，筑底${s.daysBelowBeforeBreak}日）| 客观TTM股息率 ${fmtDec(s.ttmDividendYieldPct, 2)}% | 扣非净利同比 ${s.deductProfitYoyPct != null ? fmtSigned(s.deductProfitYoyPct, 1) + '%' : '-'}，净现金 ${fmtSigned(s.netCashYi, 1)} 亿，现金短债比 ${s.cashToShortDebt != null ? (s.cashToShortDebt >= 99 ? '无短债' : s.cashToShortDebt.toFixed(2) + 'x') : '-'}，自由现金流 ${fmtSigned(s.freeCashFlowYi, 2)} 亿，扣非ROE ${fmtDec(s.roeDeductPct, 1)}%，商誉占比 ${fmtDec(s.goodwillToEquityPct, 1)}%${s.latestPendingPlan ? ` | 最新预案：${s.latestPendingPlan}` : ''}`
     );
   });
 
@@ -370,7 +371,7 @@ async function copySingleStockPrompt(poolKey, idx) {
     `- 最新收盘价：${fmtDec(s.latestClose, 2)} 元，总市值：${fmtDec(s.totalCapYi, 2)} 亿元，PE(TTM)：${fmtDec(s.peTtm, 2)}，PB：${fmtDec(s.pb, 2)}`,
     `- 技术面状态：${s.breakoutTag}，MA60=${fmtDec(s.ma60Qfq, 2)}，MA60斜率=${fmtSigned(s.ma60Slope20dPct, 1)}%，距高点回撤 -${fmtDec(s.drawdownFromHighPct, 1)}%，筑底 ${s.daysBelowBeforeBreak} 日`,
     `- 客观 TTM 股息率：${s.ttmDividendYieldPct != null ? s.ttmDividendYieldPct.toFixed(2) + '%' : '无'}（近12月已实施分红总额 ${fmtDec(s.ttmDividendTotalYi, 2)} 亿）${s.latestPendingPlan ? `；未实施预案：${s.latestPendingPlan}` : ''}`,
-    `- 最新财报(${s.latestFinancialDate || '-'})：货币资金 ${fmtDec(s.monetaryFundsYi, 2)} 亿，有息负债 ${fmtDec(s.interestBearingDebtYi, 2)} 亿，净现金 ${fmtSigned(s.netCashYi, 2)} 亿，现金短债比 ${s.cashToShortDebt != null ? (s.cashToShortDebt >= 99 ? '无短债' : s.cashToShortDebt.toFixed(2) + 'x') : '-'}，自由现金流 ${fmtSigned(s.freeCashFlowYi, 2)} 亿，扣非ROE ${fmtDec(s.roeDeductPct, 1)}%，商誉占净资产 ${fmtDec(s.goodwillToEquityPct, 2)}%`,
+    `- 最新财报(${s.latestFinancialDate || '-'})：扣非净利同比 ${s.deductProfitYoyPct != null ? fmtSigned(s.deductProfitYoyPct, 1) + '%' : '-'}，货币资金 ${fmtDec(s.monetaryFundsYi, 2)} 亿，有息负债 ${fmtDec(s.interestBearingDebtYi, 2)} 亿，净现金 ${fmtSigned(s.netCashYi, 2)} 亿，现金短债比 ${s.cashToShortDebt != null ? (s.cashToShortDebt >= 99 ? '无短债' : s.cashToShortDebt.toFixed(2) + 'x') : '-'}，自由现金流 ${fmtSigned(s.freeCashFlowYi, 2)} 亿，扣非ROE ${fmtDec(s.roeDeductPct, 1)}%，商誉占净资产 ${fmtDec(s.goodwillToEquityPct, 2)}%${s.industryMarginTag ? `；所属行业近20日融资：${s.industryMarginTag}` : ''}`,
     ``,
     `请重点分析：1）最新经营与业绩趋势（有无周期拐点或一次性损益）；2）公司分红政策、派息率稳定性与资本开支高峰是否过去；3）保守/中性/乐观三种情景下的动态股息率测算与核心风险点。`
   ].join('\n');
@@ -384,6 +385,32 @@ async function copyText(text, okMsg) {
     showToast(okMsg);
   } catch {
     showToast('复制失败，请检查浏览器剪贴板权限');
+  }
+}
+
+async function trackFromSop(secucode, name, modelTag, latestClose) {
+  const status = confirm(`将【${name} (${secucode})】加入跟踪：\n点「确定」= 持仓中（启用止盈/宽止损预警）\n点「取消」= 观察中`) ? 'HOLDING' : 'WATCHING';
+  try {
+    const res = await fetch('/api/watchlist', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ secucode, status, modelTag, entryPrice: latestClose > 0 ? latestClose : null })
+    });
+    const d = await res.json();
+    if (!res.ok) { showToast(d.message || '添加失败'); return; }
+    showToast(`已将【${name}】加入「${status === 'HOLDING' ? '持仓跟踪' : '重点观察'}」`);
+  } catch (err) {
+    showToast('添加失败：' + err.message);
+  }
+}
+
+async function testDesktopNotify() {
+  try {
+    const res = await fetch('/api/notify/test', { method: 'POST' });
+    const d = await res.json();
+    showToast(d.message || '已发送测试通知');
+  } catch (err) {
+    showToast('测试通知失败：' + err.message);
   }
 }
 

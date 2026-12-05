@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>小笨熊选股系统 v1.0</title>
+  <link rel="stylesheet" href="/styles.css?v=light3" />
+  <script src="/assets/echarts.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <h1>🐻 小笨熊选股系统</h1>
+        <span class="badge badge-pg">v1.0</span>
+      </div>
+      <nav class="tabs">
+        <button class="tab-btn active" data-tab="screener">🎯 MA60底部突破选股</button>
+        <button class="tab-btn" data-tab="sync">🔄 数据同步中心 <span id="syncRunningDot" class="pulse-dot hidden"></span></button>
+      </nav>
+    </div>
+
+    <div class="topbar-right">
+      <div id="macroGateBadge" class="macro-pill hidden"></div>
+      <div id="macroBadge" class="macro-pill hidden" title="只读来自原牛熊看板 outputs/regime-score/chinext_regime_score.csv"></div>
+      <a href="/guide.html" class="btn btn-ghost btn-sm">📖 模型指南</a>
+      <a href="/macro-dashboard" target="_blank" class="btn btn-ghost btn-sm">牛熊看板 ↗</a>
+    </div>
+  </header>
+
+  <!-- 全局迷你进度条（当同步在后台运行且用户切到选股页时仍可见） -->
+  <div id="globalProgressBar" class="global-progress hidden">
+    <div class="gp-info">
+      <span class="pulse-dot"></span>
+      <strong id="gpStage">同步中</strong>
+      <span id="gpMsg">正在处理...</span>
+    </div>
+    <div class="gp-right">
+      <div class="mini-track"><div id="gpFill" class="mini-fill" style="width:0%"></div></div>
+      <span id="gpPct" class="mono">0%</span>
+      <button class="btn btn-ghost btn-xs" onclick="switchTab('sync')">查看进度</button>
+    </div>
+  </div>
+
+  <main class="container">
+    <!-- ==================== TAB 1: 选股筛选台 ==================== -->
+    <section id="tab-screener" class="tab-panel active">
+      <!-- 实证宏观反过热闸门提示条 -->
+      <div id="macroGateBanner" class="gate-banner hidden"></div>
+
+      <div class="card filter-card">
+        <div class="preset-row">
+          <span class="label-muted">实证模型预设：</span>
+          <button class="chip chip-green" onclick="applyPreset('c2')">🏆 C2 高息排雷主力 (胜68%·盈亏比4.9)</button>
+          <button class="chip chip-primary" onclick="applyPreset('c3')">🛡️ C3 净现金盾牌 (胜65%·信号多3x)</button>
+          <button class="chip chip-amber" onclick="applyPreset('c5')">🎯 C5 地量高息狙击 (胜69%·盈亏比5.6)</button>
+          <button class="chip chip-purple" onclick="applyPreset('c1')">📈 C1 宽池守门 (含科创·胜61%)</button>
+          <button class="chip" onclick="applyPreset('browseAll')">📋 浏览全部已入库</button>
+          <span class="spacer"></span>
+          <span id="screenerMeta" class="meta-text">等待筛选...</span>
+        </div>
+
+        <div id="presetHintBar" class="preset-hint hidden"></div>
+
+        <div class="filter-grid">
+          <div class="field">
+            <label>板块范围</label>
+            <div class="board-checks" id="boardChecks">
+              <label><input type="checkbox" value="SH_MAIN" checked /> 沪主板</label>
+              <label><input type="checkbox" value="STAR" checked /> 科创板</label>
+              <label><input type="checkbox" value="SZ_MAIN" checked /> 深主板</label>
+              <label><input type="checkbox" value="CHINEXT" checked /> 创业板</label>
+              <label><input type="checkbox" value="BSE" checked /> 北交所</label>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>MA60 突破窗口</label>
+            <select id="fBreakoutMode">
+              <option value="TODAY">今日刚突破 MA60</option>
+              <option value="RECENT_3D">近 3 日内突破 MA60</option>
+              <option value="RECENT_5D" selected>近 5 日内突破 MA60</option>
+              <option value="ABOVE_MA60">当前站上 MA60</option>
+              <option value="ALL">不限（浏览全部）</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label>距高点回撤 ≥ (%)</label>
+            <div class="inline-pair">
+              <input id="fMinDrawdown" type="number" step="5" min="0" max="95" value="20" />
+              <select id="fHighLookback" style="width:88px">
+                <option value="250" selected>近250日</option>
+                <option value="500">近500日</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>突破前低于 MA60 ≥ (日)</label>
+            <input id="fMinDaysBelow" type="number" step="5" min="0" max="200" value="20" />
+          </div>
+
+          <div class="field">
+            <label>突破日涨幅上限 (%) <span title="实证：涨幅>7%胜率骤降，温和突破0~5%最优">ⓘ</span></label>
+            <input id="fMaxBreakRet" type="number" step="0.5" min="0" max="30" value="5" placeholder="留空不限" />
+          </div>
+
+          <div class="field">
+            <label>MA60斜率下限 (20日%) <span title="实证：斜率<-6%为空中接飞刀，建议>=-4%或-3%">ⓘ</span></label>
+            <input id="fMinMa60Slope" type="number" step="1" min="-50" max="50" value="-4" placeholder="留空不限" />
+          </div>
+
+          <div class="field">
+            <label>最低 TTM 股息率 (%)</label>
+            <input id="fMinTtmYield" type="number" step="0.5" min="0" max="30" value="0" />
+          </div>
+
+          <div class="field">
+            <label>突破日量比 ≥ (vs 5日均)</label>
+            <input id="fMinVolRatio" type="number" step="0.1" min="0" max="10" value="0" />
+          </div>
+
+          <div class="field">
+            <label>搜索（代码 / 名称 / 行业）</label>
+            <input id="fSearch" type="text" placeholder="如 600519 / 920 / 煤炭" />
+          </div>
+
+          <div class="field">
+            <label>排序方式</label>
+            <select id="fSortBy">
+              <option value="ttmYield" selected>TTM 股息率（高→低）</option>
+              <option value="drawdown">距高点回撤（深→浅）</option>
+              <option value="daysBelow">筑底时长（长→短）</option>
+              <option value="volRatio">突破量比（高→低）</option>
+              <option value="cashShort">现金短债比（高→低）</option>
+              <option value="fcf">自由现金流（高→低）</option>
+              <option value="roe">扣非 ROE（高→低）</option>
+              <option value="cap">总市值（大→小）</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="safety-row">
+          <span class="label-muted">高股息排雷：</span>
+          <label class="toggle"><input id="fExcludeSt" type="checkbox" checked /> 剔除 ST/*ST</label>
+          <label class="toggle"><input id="fPosFcf" type="checkbox" /> 自由现金流 &gt; 0</label>
+          <label class="toggle"><input id="fCashCover" type="checkbox" /> 现金短债比 ≥ 1</label>
+          <label class="toggle"><input id="fNetCash" type="checkbox" /> 净现金 &gt; 0（现金&gt;有息负债）</label>
+          <label class="toggle"><input id="fPosDeduct" type="checkbox" /> 扣非 ROE &gt; 0</label>
+          <label class="toggle"><input id="fLowGoodwill" type="checkbox" /> 商誉/净资产 &lt; 20%</label>
+          <span class="spacer"></span>
+          <button class="btn btn-primary" onclick="runScreener()">🔍 执行筛选</button>
+          <button class="btn btn-ghost" onclick="exportCsv()">⬇ 导出 CSV</button>
+        </div>
+      </div>
+
+      <div class="card table-card">
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>代码 / 名称</th>
+                <th>板块 / 行业</th>
+                <th class="num">现价 / 市值(亿)</th>
+                <th>MA60 突破状态</th>
+                <th class="num">距高点回撤 / 筑底日</th>
+                <th class="num">量比(5日)</th>
+                <th class="num">TTM 股息率</th>
+                <th class="num">现金短债比 / 净现金</th>
+                <th class="num">自由现金流 / 覆息比</th>
+                <th class="num">扣非ROE / 负债率</th>
+              </tr>
+            </thead>
+            <tbody id="screenerTbody">
+              <tr><td colspan="10" class="empty-cell">请先在「数据同步中心」拉取数据（可点「快速试跑 60 只」秒级体验），然后点击「执行筛选」。</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: 数据同步与进度中心 ==================== -->
+    <section id="tab-sync" class="tab-panel">
+      <div class="stats-grid" id="overviewCards">
+        <div class="stat-card"><div class="stat-label">A股股票总数</div><div class="stat-value mono" id="stTotalStocks">-</div><div class="stat-sub" id="stBoards">等待加载...</div></div>
+        <div class="stat-card"><div class="stat-label">日线总行数</div><div class="stat-value mono" id="stTotalBars">-</div><div class="stat-sub" id="stBarRange">-</div></div>
+        <div class="stat-card"><div class="stat-label">5年历史初始化进度</div><div class="stat-value mono" id="stInitProgress">-</div><div class="stat-sub">支持随时暂停与断点续传</div></div>
+        <div class="stat-card"><div class="stat-label">分红除权记录</div><div class="stat-value mono" id="stDividends">-</div><div class="stat-sub">支撑 TTM 股息率与复权因子</div></div>
+        <div class="stat-card"><div class="stat-label">财务指标记录</div><div class="stat-value mono" id="stFinancials">-</div><div class="stat-sub" id="stLatestReport">-</div></div>
+      </div>
+
+      <div class="card sync-control-card">
+        <div class="section-header">
+          <div>
+            <h2>手动数据拉取控制台</h2>
+            <p class="subtext">北京时间 15:05 前自动过滤盘中未收盘日线，仅采纳已收盘数据；点击按钮后通过 SSE 实时推送进度。</p>
+          </div>
+          <button id="btnCancelSync" class="btn btn-danger hidden" onclick="cancelSync()">⏸ 暂停 / 取消当前任务</button>
+        </div>
+
+        <div class="action-primary-row">
+          <button class="action-tile tile-blue" onclick="startSync('DAILY_INCREMENTAL', false)">
+            <div class="tile-title">⚡ 一键日常增量更新</div>
+            <div class="tile-desc">刷新全市场列表 + 腾讯批量快照(约5秒) + 补齐缺口 + 增量分红/财报 + 推进复权因子</div>
+          </button>
+          <button class="action-tile tile-emerald" onclick="startSync('FULL_INIT', true)">
+            <div class="tile-title">🚀 初始化近 5 年全市场数据</div>
+            <div class="tile-desc">覆盖沪深主板/科创/创业/北交所全量 5 年日线 + 分红 + 20 期财报（自动跳过已完成股，断点续传）</div>
+          </button>
+          <button class="action-tile tile-amber" onclick="startSync('QUICK_DEMO', false, 60)">
+            <div class="tile-title">🧪 快速试跑（60 只代表股）</div>
+            <div class="tile-desc">五大板块均衡抽样 60 只（含科创/北交所）+ 全量分红 + 近 4 期财报，约 30 秒体验全流程</div>
+          </button>
+        </div>
+
+        <div class="action-sub-row">
+          <span class="label-muted">分模块手动触发：</span>
+          <button class="btn btn-ghost btn-sm" onclick="startSync('STOCK_LIST', false)">1. 仅刷新股票清单</button>
+          <button class="btn btn-ghost btn-sm" onclick="startSync('DIVIDENDS', false)">2. 增量同步分红(近60日)</button>
+          <button class="btn btn-ghost btn-sm" onclick="startSync('DIVIDENDS', true)">2b. 全量同步5年分红</button>
+          <button class="btn btn-ghost btn-sm" onclick="startSync('FINANCIALS', false)">3. 增量同步近4期财务</button>
+          <button class="btn btn-ghost btn-sm" onclick="startSync('FINANCIALS', true)">3b. 全量同步5年财务(20期)</button>
+          <button class="btn btn-ghost btn-sm" onclick="startSync('ADJ_FACTOR', false)">4. 纯本地重算复权因子</button>
+          <span class="spacer"></span>
+          <button class="btn btn-ghost btn-sm" onclick="loadOverview()">↻ 刷新库统计</button>
+        </div>
+      </div>
+
+      <!-- 实时进度面板 -->
+      <div class="card progress-card">
+        <div class="progress-header">
+          <div class="progress-title-wrap">
+            <span id="syncStatusBadge" class="status-pill status-idle">IDLE</span>
+            <strong id="syncStageLabel">空闲</strong>
+            <span id="syncMessage" class="subtext">等待手动触发同步任务</span>
+          </div>
+          <div class="progress-metrics mono">
+            <span id="syncCounter">0 / 0</span>
+            <span id="syncFailed" class="text-danger hidden">失败: 0</span>
+            <span id="syncElapsed">耗时: 0.0s</span>
+            <span id="syncEta" class="hidden">预计剩余: -</span>
+          </div>
+        </div>
+
+        <div class="progress-track">
+          <div id="syncProgressFill" class="progress-fill" style="width: 0%"></div>
+        </div>
+
+        <div class="log-console" id="syncLogConsole">
+          <div class="log-line log-INFO"><span class="log-time">--:--:--</span> <span>SSE 实时通道已连接，点击上方任意按钮开始增量/全量拉取。</span></div>
+        </div>
+      </div>
+
+      <!-- 历史任务表 -->
+      <div class="card">
+        <h3 class="card-title">最近同步任务记录</h3>
+        <div class="table-wrap">
+          <table class="data-table compact">
+            <thead>
+              <tr>
+                <th>任务类型</th>
+                <th>状态</th>
+                <th>阶段</th>
+                <th class="num">进度 / 失败</th>
+                <th>说明</th>
+                <th>开始时间</th>
+                <th>耗时</th>
+              </tr>
+            </thead>
+            <tbody id="jobsTbody">
+              <tr><td colspan="7" class="empty-cell">暂无同步记录</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== 个股深度钻取抽屉 ==================== -->
+  <div id="drawerBackdrop" class="drawer-backdrop hidden" onclick="closeDrawer()"></div>
+  <aside id="stockDrawer" class="drawer hidden">
+    <div class="drawer-header">
+      <div>
+        <div class="drawer-title-row">
+          <h2 id="drTitle">-</h2>
+          <span id="drBoardBadge" class="badge">-</span>
+          <span id="drIndustry" class="subtext">-</span>
+        </div>
+        <div id="drPriceLine" class="drawer-subline mono">-</div>
+      </div>
+      <div class="drawer-actions">
+        <button class="btn btn-primary btn-sm" id="btnCopyAiPrompt" onclick="copyAiPrompt()">🤖 复制 Prompt 交 AI 算动态股息率</button>
+        <button class="btn btn-ghost btn-sm" onclick="closeDrawer()">✕ 关闭</button>
+      </div>
+    </div>
+
+    <div class="drawer-body">
+      <div class="chart-toolbar">
+        <span class="label-muted">前复权日 K 线 + MA60 + 除权除息标记：</span>
+        <div class="range-btns">
+          <button class="btn btn-ghost btn-xs" onclick="zoomChart(120)">近半年</button>
+          <button class="btn btn-ghost btn-xs" onclick="zoomChart(250)">近1年</button>
+          <button class="btn btn-ghost btn-xs" onclick="zoomChart(500)">近2年</button>
+          <button class="btn btn-ghost btn-xs" onclick="zoomChart(9999)">全部5年</button>
+        </div>
+      </div>
+      <div id="klineChart" class="kline-box"></div>
+
+      <h3 class="drawer-section-title">高股息排雷体检卡（最新财报 + TTM 分红）</h3>
+      <div id="drSafetyGrid" class="safety-cards"></div>
+
+      <h3 class="drawer-section-title">近 5 年分红送转明细（含预案与实施）</h3>
+      <div class="table-wrap">
+        <table class="data-table compact">
+          <thead>
+            <tr>
+              <th>报告期</th>
+              <th>状态</th>
+              <th>除权除息日</th>
+              <th class="num">每10股派现(元)</th>
+              <th class="num">送转(股)</th>
+              <th class="num">分红总额(亿)</th>
+              <th>方案摘要</th>
+            </tr>
+          </thead>
+          <tbody id="drDivTbody"></tbody>
+        </table>
+      </div>
+
+      <h3 class="drawer-section-title">核心财务与现金流趋势（近 12 期）</h3>
+      <div class="table-wrap">
+        <table class="data-table compact">
+          <thead>
+            <tr>
+              <th>报告期</th>
+              <th class="num">营收(亿)/同比</th>
+              <th class="num">扣非净利(亿)/同比</th>
+              <th class="num">扣非ROE</th>
+              <th class="num">经营现金流(亿)</th>
+              <th class="num">自由现金流(亿)</th>
+              <th class="num">货币资金(亿)</th>
+              <th class="num">有息负债(亿)</th>
+              <th class="num">现金短债比</th>
+              <th class="num">未分配利润(亿)</th>
+            </tr>
+          </thead>
+          <tbody id="drFinTbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </aside>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/app.js?v=light2"></script>
+</body>
+</html>

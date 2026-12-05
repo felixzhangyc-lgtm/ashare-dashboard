@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Product>小笨熊选股系统</Product>
+    <Version>1.0.0</Version>
+    <Description>小笨熊选股系统 v1.0 — 本地 PostgreSQL 19 全市场 A 股选股与数据台</Description>
+  </PropertyGroup>
+
+  <ItemGroup Condition="Exists('vendor/Npgsql/Npgsql.dll')">
+    <Reference Include="Npgsql">
+      <HintPath>vendor/Npgsql/Npgsql.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup Condition="!Exists('vendor/Npgsql/Npgsql.dll')">
+    <PackageReference Include="Npgsql" Version="11.0.0" />
+  </ItemGroup>
+</Project>

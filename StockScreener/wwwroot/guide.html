@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>模型指南与使用建议 · 小笨熊选股系统 v1.0</title>
+  <link rel="stylesheet" href="/styles.css?v=light3" />
+  <style>
+    .guide-wrap { max-width: 1180px; margin: 0 auto; padding: 20px 24px 56px; }
+    .guide-hero {
+      background: linear-gradient(135deg, #eaf3fb, #e8f6f0);
+      border: 1px solid #cde2f0;
+      border-radius: var(--radius);
+      padding: 18px 22px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow);
+    }
+    .guide-hero h2 { margin: 0 0 6px; font-size: 18px; color: var(--text); }
+    .guide-hero p { margin: 0; color: #3d5161; font-size: 13px; }
+    .section-h { margin: 0 0 12px; font-size: 15px; display: flex; align-items: center; gap: 8px; color: var(--text); }
+    .guide-table td, .guide-table th { white-space: normal; line-height: 1.55; }
+    .steps-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+    .step-box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 13px 15px;
+    }
+    .step-num {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      margin-bottom: 6px;
+    }
+    .step-box h4 { margin: 0 0 6px; font-size: 13.5px; color: var(--text); }
+    .step-box p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.55; }
+    .callout-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+    .callout {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--primary);
+      border-radius: 8px;
+      padding: 11px 13px;
+    }
+    .callout.c-green { border-left-color: var(--green); }
+    .callout.c-amber { border-left-color: #d97706; }
+    .callout.c-red { border-left-color: var(--red); }
+    .callout.c-purple { border-left-color: var(--purple); }
+    .callout h4 { margin: 0 0 4px; font-size: 13px; color: var(--text); }
+    .callout p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
+    .rule-list { margin: 0; padding-left: 18px; color: var(--text); font-size: 13px; }
+    .rule-list li { margin-bottom: 7px; }
+    .rule-list li span { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <h1>🐻 小笨熊选股系统 · 模型指南</h1>
+        <span class="badge badge-pg">v1.0</span>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <a href="/" class="btn btn-primary btn-sm">← 返回选股工作台</a>
+      <a href="/macro-dashboard" target="_blank" class="btn btn-ghost btn-sm">原牛熊看板 ↗</a>
+    </div>
+  </header>
+
+  <main class="guide-wrap">
+    <div class="guide-hero">
+      <h2>MA60 底部突破 + 高股息排雷：C1 / C2 / C3 / C5 模型关系与实战指南</h2>
+      <p>
+        所有规则均来自本地 PostgreSQL 19 严格无未来函数（Point-in-Time）回测验证（2022–2026 共 6,038 次突破事件）。
+        四个模型共享同一套底座：<strong>连续 ≥20 日低于 MA60 后温和突破（当日涨幅 0~5%） + 宏观反过热闸门（非过热区）</strong>，按风格与松紧互补分工。
+      </p>
+    </div>
+
+    <!-- 1. 三者（及C5）关系对比表 -->
+    <section class="card">
+      <h3 class="section-h">一、C1、C2、C3（及 C5）模型关系总览表</h3>
+      <div class="table-wrap">
+        <table class="data-table guide-table">
+          <thead>
+            <tr>
+              <th style="width:145px">模型名称</th>
+              <th style="width:170px">核心定位</th>
+              <th>独有过滤条件（除共同底座外）</th>
+              <th style="width:160px">2022–2026 实证表现<br>(T+1开盘，持60日)</th>
+              <th style="width:240px">相互关系与适用场景</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong style="color:var(--purple)">📈 C1 宽池守门</strong></td>
+              <td><strong>纯技术 + 宏观</strong><br><span class="subtext">唯一包含科创板</span></td>
+              <td>不限股息率、不限财务指标；严控 <strong>MA60 20日斜率 ≥ -3%</strong>（均线走平/拐头）+ 温和突破 ≤ 5% + 宏观禁过热（景气分 &lt; 55 且换手 ≤ 2.2%）。</td>
+              <td class="mono">胜率 <strong class="text-green">60.6%</strong><br>均收益 +6.05%<br>盈亏比 <strong>2.66</strong></td>
+              <td><strong>成长/科技宽池</strong>：专门用来抓低分红的<strong>科创板、科技成长股</strong>底部反转（这类票会被 C2/C3 排除）。</td>
+            </tr>
+            <tr>
+              <td><strong class="text-green">🏆 C2 高息排雷主力</strong></td>
+              <td><strong>高股息 + 现金流造血</strong><br><span class="subtext">条件最严、胜率最高</span></td>
+              <td>剔除科创板；要求距高点回撤 ≥ 20% + MA60 斜率 ≥ -4% + <strong>TTM 股息率 ≥ 2.5%</strong> + 扣非净利 &gt; 0 + <strong>自由现金流 FCF &gt; 0</strong> + 宏观禁过热。</td>
+              <td class="mono">胜率 <strong class="text-green">68.4%</strong><br>40日胜率 69.6%<br>均收益 +9.29%<br>盈亏比 <strong>4.89</strong></td>
+              <td><strong>与 C3 是兄弟互补</strong>：侧重「当期经营造血能覆盖分红」，擅长捕获<strong>水电、能源、重资产现金奶牛</strong>；平时出票少但最稳。</td>
+            </tr>
+            <tr>
+              <td><strong style="color:var(--primary)">🛡️ C3 净现金盾牌</strong></td>
+              <td><strong>高股息 + 资产负债安全垫</strong><br><span class="subtext">信号量约 C2 的 3 倍</span></td>
+              <td>剔除科创板；要求距高点回撤 ≥ 20% + <strong>TTM 股息率 ≥ 2.0%</strong> + 扣非净利 &gt; 0 + <strong>净现金 &gt; 0（货币资金 &gt; 全部有息负债）</strong> + 宏观禁过热。</td>
+              <td class="mono">胜率 <strong class="text-green">64.8%</strong><br>均收益 +10.55%<br>盈亏比 <strong>4.13</strong></td>
+              <td><strong>与 C2 高度互补</strong>：侧重「账上现金极厚、无债务风险」，专门捞回因季节性备货/存货波动导致单期 FCF 暂负的<strong>消费、医药、制造龙头</strong>。</td>
+            </tr>
+            <tr>
+              <td><strong class="text-amber">🎯 C5 地量高息狙击</strong></td>
+              <td><strong>大周期底部重仓炮</strong><br><span class="subtext">C2 的冰点加仓版</span></td>
+              <td>仅当顶部闸门亮起 <strong>🟢 地量冰点（全A换手 MA20 ≤ 1.4% 且景气分 &lt; 50）</strong>时启用；放宽回撤与斜率，保留温和突破 ≤ 5% + TTM ≥ 2% + 扣非 &gt; 0 + FCF &gt; 0。</td>
+              <td class="mono">胜率 <strong class="text-green">69.2%</strong><br>(T收盘 71.7%)<br>均收益 +12.17%<br>盈亏比 <strong>5.55</strong></td>
+              <td><strong>周期底重击模式</strong>：平时无需关注；一旦大盘缩量磨底至地量区，胜率接近 70%，即便 2023 熊市也保持正收益。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 2. 为什么 C2 和 C3 互补 -->
+    <section class="card">
+      <h3 class="section-h">二、快速理解：为什么 C2 和 C3 是互补而不是互相包含？</h3>
+      <div class="callout-grid">
+        <div class="callout c-green">
+          <h4>1. C2 ∩ C3 双料交集（最高优先级）</h4>
+          <p>同时满足「自由现金流为正（会造血）」且「货币资金 &gt; 有息负债（没债务负担）」，同时高息且 MA60 走平。例如实测命中的 <strong>远东传动</strong>（TTM 4.78%、净现金 +8.1 亿、FCF +0.74 亿），属于首选核心标的。</p>
+        </div>
+        <div class="callout c-amber">
+          <h4>2. 仅进 C2、不进 C3（高负债现金奶牛）</h4>
+          <p>水电、核电、高速、部分能源股因前期建资产导致有息负债较高（净现金为负，被 C3 过滤），但建成后每年经营现金流和自由现金流极强（如 <strong>桂冠电力</strong> FCF +42.8 亿），必须靠 C2 抓住。</p>
+        </div>
+        <div class="callout">
+          <h4>3. 仅进 C3、不进 C2（账上富余现金龙头）</h4>
+          <p>部分消费、黄金珠宝、制造公司账上趴着几十亿净现金、几乎无有息债，但因某季度季节性囤货或回款节奏让当期 FCF 短暂为负（如 <strong>老凤祥</strong> 净现金 +41.2 亿、TTM 4.67%），靠 C3 捞回不漏好票。</p>
+        </div>
+        <div class="callout c-purple">
+          <h4>4. 仅进 C1（低股息科技/成长反转）</h4>
+          <p>科创板与研发驱动型成长股通常分红极低（TTM &lt; 1%），天然进不了 C2/C3；当你想捕捉这类标的长期走熊后的右侧反转时，单独切到 <strong>C1</strong> 即可。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 日常使用顺序建议 SOP -->
+    <section class="card">
+      <h3 class="section-h">三、日常使用顺序建议（每天收盘后 5 分钟 SOP）</h3>
+      <div class="steps-grid">
+        <div class="step-box">
+          <span class="step-num">STEP 1 · 15:05 后同步</span>
+          <h4>一键增量更新 + 看宏观闸门</h4>
+          <p>进入「数据同步中心」点 <strong>⚡ 一键日常增量更新</strong>（约 10 秒同步完当日全市场日线与最新分红/财报）。随后先看顶部红绿灯：<strong>🔴 过热禁买区（全A换手MA20 &gt; 2.2% 或 景气分 ≥ 60）直接管住手不开新仓</strong>，历史实证过热期补涨股 60 日胜率仅 25%~35%。</p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">STEP 2 · 按优先级扫池</span>
+          <h4>先高息主线，后科技副线</h4>
+          <p>
+            <strong>高息稳健主线：</strong>依次点击 <strong>🏆 C2</strong> 与 <strong>🛡️ C3</strong>——优先挑出<strong>两池交集标的</strong>，再分别审视 C2 独有（现金奶牛）和 C3 独有（高净现金消费/制造）；若顶部亮 <strong>🟢 地量冰点</strong>，加看 <strong>🎯 C5</strong>。<br>
+            <strong>成长反转副线：</strong>再切到 <strong>📈 C1</strong> 浏览科创板与成长股纯形态突破。
+          </p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">STEP 3 · AI 二次精算动态股息</span>
+          <h4>点击个股抽屉排雷 + 交 AI 复核</h4>
+          <p>点击命中个股查看前复权 K 线、MA60 形态与 6 项财务排雷卡（现金短债比、自由现金流覆息比、商誉、未分配利润）。看中后点右上角 <strong>「🤖 复制 Prompt 交 AI 算动态股息率」</strong>，让 AI 联网查最新公告、业绩预告与资本开支，排除周期见顶或一次性分红陷阱。</p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">STEP 4 · 买卖与风控执行</span>
+          <h4>次日开盘买 + 持有 40~60 日 + 宽止损</h4>
+          <p>
+            <strong>买点：</strong>突破当日尾盘 14:50~14:55 或<strong>次日 9:25 集合竞价</strong>（过滤高开 &gt; 3.5% 的票），无需苦等 2~3 日确认或回踩。<br>
+            <strong>退出：</strong>计划持有 <strong>40~60 交易日</strong>；用<strong>宽保护止损</strong>（-12% 硬止损或连续 5 日收盘低于 MA60 下 5%），切忌 -7% 紧止损被底部洗盘洗出；盈利 +20%~25% 或大盘进入过热区时分批止盈。
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. 关键避坑与排雷指标速查 -->
+    <section class="card">
+      <h3 class="section-h">四、四大实证避坑铁律 &amp; 排雷指标速查</h3>
+      <ul class="rule-list">
+        <li><strong>绝不追当日暴涨/涨停突破（涨幅 &gt; 7%）</strong>：<span>实证显示涨幅 &gt; 7% 的突破 60 日胜率骤降至 42.4%、动态风控收益近乎归零；温和突破（0% ~ 5%）胜率最高。</span></li>
+        <li><strong>绝不接 MA60 急跌飞刀（20日斜率 &lt; -6%）</strong>：<span>均线大角度向下压时的首次上穿多为下跌中继反抽（胜率仅 40.5%）；必须等 MA60 走平或减速下行（斜率 ≥ -4% ~ -3%）。</span></li>
+        <li><strong>TTM 股息率口径防失真</strong>：<span>本系统按「近 12 个月已实施分红总额 / 当前总市值」计算，并按报告期类型（年报/中报/三季报）去重，彻底避免送转股摊薄误差以及跨年两期年报在 365 天内重复相加导致股息率翻倍。</span></li>
+        <li><strong>高股息排雷关键阈值</strong>：<span><strong>现金短债比 ≥ 1.0x</strong>（低于 1.0 说明货币资金覆盖不了 1 年内到期有息短债，有流动性压力）；<strong>自由现金流覆息比 ≥ 1.0x</strong>（说明分红来自真金白银而非借债派息）；<strong>商誉/净资产 &lt; 20%</strong>（防并购商誉减值爆雷）。</span></li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>

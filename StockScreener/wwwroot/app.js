@@ -234,6 +234,20 @@ function setBoards(allowed) {
   document.querySelectorAll('#boardChecks input').forEach(cb => cb.checked = set.has(cb.value));
 }
 
+function syncSignalWindowButtons() {
+  const days = parseInt(document.getElementById('fSignalLookbackDays').value, 10) || 1;
+  document.querySelectorAll('#signalWindowGroup .seg-btn').forEach(btn => {
+    btn.classList.toggle('active', Number(btn.dataset.days) === days);
+  });
+}
+
+function setSignalWindow(days, triggerQuery = true) {
+  document.getElementById('fBreakoutMode').value = 'ANY_WITHIN_ND';
+  document.getElementById('fSignalLookbackDays').value = String(days);
+  syncSignalWindowButtons();
+  if (triggerQuery) runScreener();
+}
+
 function applyPreset(name) {
   document.getElementById('fSearch').value = '';
   document.getElementById('fExcludeSt').checked = true;
@@ -245,7 +259,8 @@ function applyPreset(name) {
 
   if (name === 'c2') {
     setBoards(['SH_MAIN', 'SZ_MAIN', 'CHINEXT', 'BSE']);
-    document.getElementById('fBreakoutMode').value = 'RECENT_5D';
+    document.getElementById('fBreakoutMode').value = 'ANY_WITHIN_ND';
+    syncSignalWindowButtons();
     document.getElementById('fMinDrawdown').value = 20;
     document.getElementById('fMinDaysBelow').value = 20;
     document.getElementById('fMaxBreakRet').value = 5;
@@ -254,10 +269,11 @@ function applyPreset(name) {
     document.getElementById('fMinVolRatio').value = 0;
     document.getElementById('fPosFcf').checked = true;
     document.getElementById('fPosDeduct').checked = true;
-    document.getElementById('fSortBy').value = 'ttmYield';
+    document.getElementById('fSortBy').value = 'triggerDate';
   } else if (name === 'c3') {
     setBoards(['SH_MAIN', 'SZ_MAIN', 'CHINEXT', 'BSE']);
-    document.getElementById('fBreakoutMode').value = 'RECENT_5D';
+    document.getElementById('fBreakoutMode').value = 'ANY_WITHIN_ND';
+    syncSignalWindowButtons();
     document.getElementById('fMinDrawdown').value = 20;
     document.getElementById('fMinDaysBelow').value = 20;
     document.getElementById('fMaxBreakRet').value = 5;
@@ -266,10 +282,11 @@ function applyPreset(name) {
     document.getElementById('fMinVolRatio').value = 0;
     document.getElementById('fNetCash').checked = true;
     document.getElementById('fPosDeduct').checked = true;
-    document.getElementById('fSortBy').value = 'ttmYield';
+    document.getElementById('fSortBy').value = 'triggerDate';
   } else if (name === 'c5') {
     setBoards(['SH_MAIN', 'SZ_MAIN', 'CHINEXT', 'BSE']);
-    document.getElementById('fBreakoutMode').value = 'RECENT_5D';
+    document.getElementById('fBreakoutMode').value = 'ANY_WITHIN_ND';
+    syncSignalWindowButtons();
     document.getElementById('fMinDrawdown').value = 0;
     document.getElementById('fMinDaysBelow').value = 20;
     document.getElementById('fMaxBreakRet').value = 5;
@@ -278,20 +295,22 @@ function applyPreset(name) {
     document.getElementById('fMinVolRatio').value = 0;
     document.getElementById('fPosFcf').checked = true;
     document.getElementById('fPosDeduct').checked = true;
-    document.getElementById('fSortBy').value = 'ttmYield';
+    document.getElementById('fSortBy').value = 'triggerDate';
   } else if (name === 'c1') {
     setBoards(['SH_MAIN', 'STAR', 'SZ_MAIN', 'CHINEXT', 'BSE']);
-    document.getElementById('fBreakoutMode').value = 'RECENT_3D';
+    document.getElementById('fBreakoutMode').value = 'ANY_WITHIN_ND';
+    syncSignalWindowButtons();
     document.getElementById('fMinDrawdown').value = 0;
     document.getElementById('fMinDaysBelow').value = 20;
     document.getElementById('fMaxBreakRet').value = 5;
     document.getElementById('fMinMa60Slope').value = -3;
     document.getElementById('fMinTtmYield').value = 0;
     document.getElementById('fMinVolRatio').value = 0;
-    document.getElementById('fSortBy').value = 'ttmYield';
+    document.getElementById('fSortBy').value = 'triggerDate';
   } else if (name === 'browseAll') {
     setBoards(['SH_MAIN', 'STAR', 'SZ_MAIN', 'CHINEXT', 'BSE']);
     document.getElementById('fBreakoutMode').value = 'ALL';
+    document.querySelectorAll('#signalWindowGroup .seg-btn').forEach(btn => btn.classList.remove('active'));
     document.getElementById('fMinDrawdown').value = 0;
     document.getElementById('fMinDaysBelow').value = 0;
     document.getElementById('fMaxBreakRet').value = '';
@@ -323,6 +342,7 @@ async function runScreener() {
   const query = {
     boards,
     breakoutMode: document.getElementById('fBreakoutMode').value,
+    signalLookbackDays: parseInt(document.getElementById('fSignalLookbackDays').value, 10) || 1,
     minDrawdownPct: parseFloat(document.getElementById('fMinDrawdown').value) || 0,
     highLookbackDays: parseInt(document.getElementById('fHighLookback').value, 10) || 250,
     minDaysBelowMa60: parseInt(document.getElementById('fMinDaysBelow').value, 10) || 0,
@@ -398,8 +418,12 @@ function renderScreenerTable(rows) {
       </td>
       <td>
         <span class="tag-break ${breakCls}">${esc(r.breakoutTag)}</span>
-        ${r.breakDayRetPct != null ? `<span class="mono ${r.breakDayRetPct > 7 ? 'text-red' : r.breakDayRetPct > 0 ? 'text-green' : ''}" style="font-size:11px;margin-left:4px">${fmtSigned(r.breakDayRetPct, 1)}%</span>` : ''}
-        <div class="cell-sub mono">MA60: ${fmtNum(r.ma60Qfq, 2)} (${fmtSigned(r.aboveMa60Pct, 1)}%)</div>
+        ${r.breakDayRetPct != null ? `<span class="mono ${r.breakDayRetPct > 7 ? 'text-red' : r.breakDayRetPct > 0 ? 'text-green' : ''}" style="font-size:11px;margin-left:4px">当日${fmtSigned(r.breakDayRetPct, 1)}%</span>` : ''}
+        <div class="cell-sub mono">
+          ${r.entryStatusTag ? `<span style="margin-right:5px">${esc(r.entryStatusTag)}</span>` : ''}
+          ${r.daysSinceBreak > 0 && r.retSinceTriggerPct != null ? `<span class="${r.retSinceTriggerPct > 3.5 ? 'text-red' : r.retSinceTriggerPct < 0 ? 'text-amber' : 'text-green'}">至今${fmtSigned(r.retSinceTriggerPct, 1)}%</span> · ` : ''}
+          MA60 ${fmtNum(r.ma60Qfq, 2)} (${fmtSigned(r.aboveMa60Pct, 1)}%)
+        </div>
       </td>
       <td class="num mono">
         <div class="cell-main">-${fmtNum(r.drawdownFromHighPct, 1)}%</div>

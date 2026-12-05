@@ -166,7 +166,7 @@ public sealed record MacroRegimeBadge(
 
 public sealed record ScreenerQuery(
     string[]? Boards,
-    string BreakoutMode = "RECENT_5D",  // TODAY / RECENT_3D / RECENT_5D / ABOVE_MA60 / ALL
+    string BreakoutMode = "ANY_WITHIN_ND", // ANY_WITHIN_ND / TODAY / RECENT_3D / RECENT_5D / ABOVE_MA60 / ALL
     double MinDrawdownPct = 20.0,       // 距近250/500日高点回撤 >= X%
     int HighLookbackDays = 250,         // 250 or 500
     int MinDaysBelowMa60 = 20,          // 突破前连续低于MA60天数
@@ -184,7 +184,8 @@ public sealed record ScreenerQuery(
     string? Search = null,
     string SortBy = "ttmYield",
     bool SortDesc = true,
-    int Limit = 200
+    int Limit = 200,
+    int SignalLookbackDays = 1          // 默认 1 = 当日触发；可选 3 = 3日内触发（上限7天）
 );
 
 public sealed record ScreenerRow(
@@ -224,7 +225,10 @@ public sealed record ScreenerRow(
     double? FreeCashFlowYi,
     double? FcfToTtmDividendRatio,
     double? GoodwillToEquityPct,
-    double? UnassignedProfitYi
+    double? UnassignedProfitYi,
+    DateOnly? TriggerDate = null,
+    double? RetSinceTriggerPct = null,
+    string? EntryStatusTag = null
 );
 
 public sealed record ScreenerResponse(
@@ -309,5 +313,6 @@ public sealed record SopReportResponse(
     MacroRegimeBadge MacroGate,
     string GateAdvice,
     List<SopPoolResult> Pools,
-    double ElapsedMs
+    double ElapsedMs,
+    int LookbackDays = 1
 );

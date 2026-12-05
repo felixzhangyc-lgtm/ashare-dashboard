@@ -4,6 +4,7 @@ let latestProgressEvent = null;
 let waitingSopAfterSync = false;
 let currentSopReport = null;
 let activeSopPoolKey = null;
+let sopLookbackDays = 1;
 
 const BOARD_LABELS = {
   SH_MAIN: '沪主板',
@@ -164,28 +165,39 @@ function renderCurrentLogs() {
 }
 
 // ==================== 日常 SOP 报告与 AI Prompt 生成 ====================
+function setSopWindow(days) {
+  sopLookbackDays = days;
+  document.querySelectorAll('#sopWindowGroup .seg-btn').forEach(btn => {
+    btn.classList.toggle('active', Number(btn.dataset.days) === days);
+  });
+  loadSopReport(false);
+}
+
 async function loadSopReport(scrollIntoView = false) {
   const sec = document.getElementById('sopSection');
   sec.classList.remove('hidden');
-  document.getElementById('sopSubtitle').textContent = '正在按优先级扫描 PostgreSQL 19 选股池...';
+  const days = sopLookbackDays || 1;
+  const label = days === 1 ? '当日触发' : `${days}日内触发`;
+  document.getElementById('sopSubtitle').textContent = `正在按「${label}」扫描 PostgreSQL 19 选股池...`;
 
   try {
-    const res = await fetch('/api/sop/report');
+    const res = await fetch(`/api/sop/report?lookbackDays=${days}`);
     const report = await res.json();
     currentSopReport = report;
     renderSopReport(report);
     if (scrollIntoView) {
       sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-    showToast(`SOP 扫池完成（耗时 ${report.elapsedMs}ms）`);
+    showToast(`SOP 扫池完成（${label}，耗时 ${report.elapsedMs}ms）`);
   } catch (err) {
     document.getElementById('sopSubtitle').textContent = 'SOP 扫池失败：' + err.message;
   }
 }
 
 function renderSopReport(r) {
+  const winTxt = r.lookbackDays === 1 ? '当日触发（仅最后交易日）' : `${r.lookbackDays}日内触发（近${r.lookbackDays}日任一天满足）`;
   document.getElementById('sopSubtitle').textContent =
-    `目标已收盘交易日 ${r.targetClosedDate} · 扫池耗时 ${r.elapsedMs}ms · 全部实时计算自本地 PostgreSQL 19`;
+    `目标已收盘交易日 ${r.targetClosedDate} · 窗口：${winTxt} · 扫池耗时 ${r.elapsedMs}ms · 实时计算自本地 PostgreSQL 19`;
 
   const g = r.macroGate;
   const step1Ok = r.macroUpToDate && r.stockUpToDate;
@@ -280,7 +292,8 @@ function renderSopPoolTabsAndTable() {
       </td>
       <td>
         <span class="tag tag-green">${escapeHtml(s.breakoutTag)}</span>
-        <div class="cell-sub mono">斜率 ${fmtSigned(s.ma60Slope20dPct, 1)}% · 涨 ${fmtSigned(s.breakDayRetPct, 1)}%</div>
+        ${s.entryStatusTag ? `<div class="cell-sub">${escapeHtml(s.entryStatusTag)}${s.daysSinceBreak > 0 && s.retSinceTriggerPct != null ? ` · 至今${fmtSigned(s.retSinceTriggerPct, 1)}%` : ''}</div>` : ''}
+        <div class="cell-sub mono">斜率 ${fmtSigned(s.ma60Slope20dPct, 1)}% · 触发涨 ${fmtSigned(s.breakDayRetPct, 1)}%</div>
       </td>
       <td class="mono">
         <div>-${fmtDec(s.drawdownFromHighPct, 1)}%</div>
@@ -329,7 +342,7 @@ async function copyCurrentPoolPrompt() {
 
   topRows.forEach((s, i) => {
     lines.push(
-      `${i + 1}. ${s.name}（${s.secucode}，${BOARD_LABELS[s.board] || s.board}/${s.industry || '未知行业'}）| 现价 ${fmtDec(s.latestClose, 2)} 元，总市值 ${fmtDec(s.totalCapYi, 1)} 亿，PE ${fmtDec(s.peTtm, 1)}，PB ${fmtDec(s.pb, 2)} | ${s.breakoutTag}（涨幅${fmtSigned(s.breakDayRetPct, 1)}%，MA60斜率${fmtSigned(s.ma60Slope20dPct, 1)}%，回撤-${fmtDec(s.drawdownFromHighPct, 1)}%，筑底${s.daysBelowBeforeBreak}日）| 客观TTM股息率 ${fmtDec(s.ttmDividendYieldPct, 2)}% | 净现金 ${fmtSigned(s.netCashYi, 1)} 亿，现金短债比 ${s.cashToShortDebt != null ? (s.cashToShortDebt >= 99 ? '无短债' : s.cashToShortDebt.toFixed(2) + 'x') : '-'}，自由现金流 ${fmtSigned(s.freeCashFlowYi, 2)} 亿，扣非ROE ${fmtDec(s.roeDeductPct, 1)}%，商誉占比 ${fmtDec(s.goodwillToEquityPct, 1)}%${s.latestPendingPlan ? ` | 最新预案：${s.latestPendingPlan}` : ''}`
+      `${i + 1}. ${s.name}（${s.secucode}，${BOARD_LABELS[s.board] || s.board}/${s.industry || '未知行业'}）| 现价 ${fmtDec(s.latestClose, 2)} 元，总市值 ${fmtDec(s.totalCapYi, 1)} 亿，PE ${fmtDec(s.peTtm, 1)}，PB ${fmtDec(s.pb, 2)} | ${s.breakoutTag}${s.entryStatusTag ? ` [${s.entryStatusTag}]` : ''}${s.daysSinceBreak > 0 && s.retSinceTriggerPct != null ? `（触发至今${fmtSigned(s.retSinceTriggerPct, 1)}%）` : ''}（触发日涨${fmtSigned(s.breakDayRetPct, 1)}%，MA60斜率${fmtSigned(s.ma60Slope20dPct, 1)}%，回撤-${fmtDec(s.drawdownFromHighPct, 1)}%，筑底${s.daysBelowBeforeBreak}日）| 客观TTM股息率 ${fmtDec(s.ttmDividendYieldPct, 2)}% | 净现金 ${fmtSigned(s.netCashYi, 1)} 亿，现金短债比 ${s.cashToShortDebt != null ? (s.cashToShortDebt >= 99 ? '无短债' : s.cashToShortDebt.toFixed(2) + 'x') : '-'}，自由现金流 ${fmtSigned(s.freeCashFlowYi, 2)} 亿，扣非ROE ${fmtDec(s.roeDeductPct, 1)}%，商誉占比 ${fmtDec(s.goodwillToEquityPct, 1)}%${s.latestPendingPlan ? ` | 最新预案：${s.latestPendingPlan}` : ''}`
     );
   });
 

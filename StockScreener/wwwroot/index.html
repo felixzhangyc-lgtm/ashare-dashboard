@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>小笨熊选股系统 v1.0</title>
-  <link rel="stylesheet" href="/styles.css?v=light5" />
+  <link rel="stylesheet" href="/styles.css?v=light7" />
   <script src="/assets/echarts.min.js"></script>
 </head>
 <body>
@@ -76,14 +76,13 @@
           </div>
 
           <div class="field">
-            <label>MA60 突破窗口</label>
-            <select id="fBreakoutMode">
-              <option value="TODAY">今日刚突破 MA60</option>
-              <option value="RECENT_3D">近 3 日内突破 MA60</option>
-              <option value="RECENT_5D" selected>近 5 日内突破 MA60</option>
-              <option value="ABOVE_MA60">当前站上 MA60</option>
-              <option value="ALL">不限（浏览全部）</option>
-            </select>
+            <label>触发窗口 <span title="当日触发=仅最新1个交易日满足模型；3日内触发=近3个交易日任一天满足即显示">ⓘ</span></label>
+            <div class="seg-group" id="signalWindowGroup">
+              <button type="button" class="seg-btn active" data-days="1" onclick="setSignalWindow(1)">当日触发</button>
+              <button type="button" class="seg-btn" data-days="3" onclick="setSignalWindow(3)">3日内触发</button>
+            </div>
+            <input type="hidden" id="fBreakoutMode" value="ANY_WITHIN_ND" />
+            <input type="hidden" id="fSignalLookbackDays" value="1" />
           </div>
 
           <div class="field">
@@ -130,6 +129,7 @@
           <div class="field">
             <label>排序方式</label>
             <select id="fSortBy">
+              <option value="triggerDate">触发日期（最新优先）</option>
               <option value="ttmYield" selected>TTM 股息率（高→低）</option>
               <option value="drawdown">距高点回撤（深→浅）</option>
               <option value="daysBelow">筑底时长（长→短）</option>
@@ -353,6 +353,6 @@
   </aside>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/app.js?v=light5"></script>
+  <script src="/app.js?v=light7"></script>
 </body>
 </html>

@@ -142,12 +142,14 @@ app.MapPost("/api/screener/query", async (ScreenerQuery query, ScreenerService s
     Results.Ok(await screener.ScreenAsync(query, ct)));
 
 app.MapGet("/api/sop/report", async (
+    int? lookbackDays,
     DatabaseService db,
     MacroDataService macro,
     MarketFetchClient client,
     ScreenerService screener,
     CancellationToken ct) =>
 {
+    int winDays = Math.Clamp(lookbackDays ?? 1, 1, 7);
     var sw = System.Diagnostics.Stopwatch.StartNew();
     var targetDate = await client.GetLatestClosedTradeDateAsync(ct);
     var macroOv = await macro.GetMacroOverviewAsync(ct);
@@ -175,27 +177,27 @@ app.MapGet("/api/sop/report", async (
     string[] allBoards = ["SH_MAIN", "STAR", "SZ_MAIN", "CHINEXT", "BSE"];
 
     var c2Res = await screener.ScreenAsync(new ScreenerQuery(
-        Boards: nonStar, BreakoutMode: "RECENT_5D", MinDrawdownPct: 20, HighLookbackDays: 250,
+        Boards: nonStar, BreakoutMode: "ANY_WITHIN_ND", MinDrawdownPct: 20, HighLookbackDays: 250,
         MinDaysBelowMa60: 20, MaxBreakDayRetPct: 5, MinMa60SlopePct: -4, MinTtmYieldPct: 2.5,
         ExcludeSt: true, RequirePositiveFcf: true, RequirePositiveDeductProfit: true,
-        SortBy: "ttmYield", Limit: 50), ct);
+        SortBy: "triggerDate", Limit: 50, SignalLookbackDays: winDays), ct);
 
     var c3Res = await screener.ScreenAsync(new ScreenerQuery(
-        Boards: nonStar, BreakoutMode: "RECENT_5D", MinDrawdownPct: 20, HighLookbackDays: 250,
+        Boards: nonStar, BreakoutMode: "ANY_WITHIN_ND", MinDrawdownPct: 20, HighLookbackDays: 250,
         MinDaysBelowMa60: 20, MaxBreakDayRetPct: 5, MinMa60SlopePct: null, MinTtmYieldPct: 2.0,
         ExcludeSt: true, RequireNetCashPositive: true, RequirePositiveDeductProfit: true,
-        SortBy: "ttmYield", Limit: 50), ct);
+        SortBy: "triggerDate", Limit: 50, SignalLookbackDays: winDays), ct);
 
     var c5Res = await screener.ScreenAsync(new ScreenerQuery(
-        Boards: nonStar, BreakoutMode: "RECENT_5D", MinDrawdownPct: 0, HighLookbackDays: 250,
+        Boards: nonStar, BreakoutMode: "ANY_WITHIN_ND", MinDrawdownPct: 0, HighLookbackDays: 250,
         MinDaysBelowMa60: 20, MaxBreakDayRetPct: 5, MinMa60SlopePct: null, MinTtmYieldPct: 2.0,
         ExcludeSt: true, RequirePositiveFcf: true, RequirePositiveDeductProfit: true,
-        SortBy: "ttmYield", Limit: 50), ct);
+        SortBy: "triggerDate", Limit: 50, SignalLookbackDays: winDays), ct);
 
     var c1Res = await screener.ScreenAsync(new ScreenerQuery(
-        Boards: allBoards, BreakoutMode: "RECENT_3D", MinDrawdownPct: 0, HighLookbackDays: 250,
+        Boards: allBoards, BreakoutMode: "ANY_WITHIN_ND", MinDrawdownPct: 0, HighLookbackDays: 250,
         MinDaysBelowMa60: 20, MaxBreakDayRetPct: 5, MinMa60SlopePct: -3, MinTtmYieldPct: 0,
-        ExcludeSt: true, SortBy: "ttmYield", Limit: 40), ct);
+        ExcludeSt: true, SortBy: "triggerDate", Limit: 40, SignalLookbackDays: winDays), ct);
 
     var c3Set = new HashSet<string>(c3Res.Rows.Select(r => r.Secucode), StringComparer.OrdinalIgnoreCase);
     var bothRows = c2Res.Rows.Where(r => c3Set.Contains(r.Secucode)).ToList();
@@ -229,7 +231,7 @@ app.MapGet("/api/sop/report", async (
     sw.Stop();
     return Results.Ok(new SopReportResponse(
         targetDate, macroLatest, macroUpToDate, stockLatest, stockUpToDate,
-        gate, advice, pools, Math.Round(sw.Elapsed.TotalMilliseconds, 1)));
+        gate, advice, pools, Math.Round(sw.Elapsed.TotalMilliseconds, 1), winDays));
 });
 
 app.MapGet("/api/stocks/{secucode}", async (string secucode, ScreenerService screener, CancellationToken ct) =>

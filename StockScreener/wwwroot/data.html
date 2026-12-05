@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>数据管理中心 · 小笨熊选股系统 v1.0</title>
-  <link rel="stylesheet" href="/styles.css?v=light5" />
+  <link rel="stylesheet" href="/styles.css?v=light7" />
 </head>
 <body>
   <header class="topbar">
@@ -102,7 +102,11 @@
           <h2>🧭 今日日常 SOP 执行报告</h2>
           <p id="sopSubtitle" class="subtext">正在生成...</p>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <div class="seg-group" id="sopWindowGroup">
+            <button type="button" class="seg-btn active" data-days="1" onclick="setSopWindow(1)">当日触发</button>
+            <button type="button" class="seg-btn" data-days="3" onclick="setSopWindow(3)">3日内触发</button>
+          </div>
           <button id="btnCopyPoolPrompt" class="btn btn-primary btn-sm" onclick="copyCurrentPoolPrompt()">🤖 一键复制当前池 Prompt 交 AI 算动态股息率</button>
           <button class="btn btn-ghost btn-sm" onclick="loadSopReport(false)">🔄 重新扫池</button>
         </div>
@@ -281,6 +285,6 @@
   </main>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/data.js?v=light5"></script>
+  <script src="/data.js?v=light7"></script>
 </body>
 </html>

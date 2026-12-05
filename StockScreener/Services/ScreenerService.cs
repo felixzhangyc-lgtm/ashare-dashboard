@@ -36,14 +36,16 @@ public sealed class ScreenerService
         if (stocks.Count == 0)
             return new ScreenerResponse(null, 0, 0, sw.Elapsed.TotalMilliseconds, []);
 
-        // 2. Find latest trade_date in daily_bars
-        DateOnly? asOfDate = null;
-        await using (var cmd = new NpgsqlCommand("SELECT MAX(trade_date) FROM daily_bars", conn))
+        // 2. Find latest 7 distinct market trade_dates in daily_bars (descending: [0] = latest trading day)
+        var recentMarketDates = new List<DateOnly>(7);
+        await using (var cmd = new NpgsqlCommand("SELECT DISTINCT trade_date FROM daily_bars ORDER BY trade_date DESC LIMIT 7", conn))
+        await using (var rdr = await cmd.ExecuteReaderAsync(ct))
         {
-            var val = await cmd.ExecuteScalarAsync(ct);
-            if (val is DateOnly d) asOfDate = d;
+            while (await rdr.ReadAsync(ct))
+                recentMarketDates.Add(rdr.GetFieldValue<DateOnly>(0));
         }
 
+        DateOnly? asOfDate = recentMarketDates.Count > 0 ? recentMarketDates[0] : null;
         if (asOfDate is null)
             return new ScreenerResponse(null, stocks.Count, 0, sw.Elapsed.TotalMilliseconds, []);
 
@@ -94,23 +96,40 @@ public sealed class ScreenerService
         }
 
         // 6. Compute MA60 bottom breakout + TTM dividend yield + financial safety filters
+        int? signalWindowDays = q.BreakoutMode switch
+        {
+            "ANY_WITHIN_ND" => Math.Clamp(q.SignalLookbackDays, 1, 7),
+            "TODAY" => 1,
+            "RECENT_3D" => 3,
+            "RECENT_5D" => 5,
+            _ => null
+        };
+
         var matched = new List<ScreenerRow>();
         foreach (var (secu, bars) in barGroups)
         {
             var stock = stocks[secu];
-            var row = BuildScreenerRow(stock, bars, q.HighLookbackDays,
-                ttmDivMap.GetValueOrDefault(secu),
-                pendingPlanMap.GetValueOrDefault(secu),
-                latestFinMap.GetValueOrDefault(secu));
+            var ttmDiv = ttmDivMap.GetValueOrDefault(secu);
+            var pending = pendingPlanMap.GetValueOrDefault(secu);
+            var fin = latestFinMap.GetValueOrDefault(secu);
 
-            if (row is null) continue;
-            if (!PassesFilters(row, q)) continue;
-            matched.Add(row);
+            if (signalWindowDays.HasValue)
+            {
+                var row = BuildScreenerRowForSignalWindow(stock, bars, q, signalWindowDays.Value, recentMarketDates, ttmDiv, pending, fin);
+                if (row is not null) matched.Add(row);
+            }
+            else
+            {
+                var row = BuildScreenerRow(stock, bars, q.HighLookbackDays, ttmDiv, pending, fin);
+                if (row is not null && PassesFilters(row, q))
+                    matched.Add(row);
+            }
         }
 
         // 7. Sort & slice
         IOrderedEnumerable<ScreenerRow> ordered = q.SortBy switch
         {
+            "triggerDate" => matched.OrderBy(r => r.DaysSinceBreak ?? 999).ThenByDescending(r => r.TtmDividendYieldPct ?? -1),
             "drawdown" => q.SortDesc ? matched.OrderByDescending(r => r.DrawdownFromHighPct ?? -999) : matched.OrderBy(r => r.DrawdownFromHighPct ?? 999),
             "aboveMa60" => q.SortDesc ? matched.OrderByDescending(r => r.AboveMa60Pct ?? -999) : matched.OrderBy(r => r.AboveMa60Pct ?? 999),
             "daysBelow" => q.SortDesc ? matched.OrderByDescending(r => r.DaysBelowBeforeBreak) : matched.OrderBy(r => r.DaysBelowBeforeBreak),
@@ -483,6 +502,222 @@ public sealed class ScreenerService
             map[f.Secucode] = f;
         }
         return map;
+    }
+
+    /// <summary>
+    /// 在最近 N 个市场交易日（1..7天）内逐日严格回溯评估：只要任意一天 t 满足当日突破 MA60 及全部模型条件即命中！
+    /// 并同步返回触发日期、触发至今涨跌幅以及当前站稳/回踩/偏离状态标签，彻底避免漏掉前几天触发后微幅回踩的标的。
+    /// </summary>
+    private static ScreenerRow? BuildScreenerRowForSignalWindow(
+        StockInfo stock,
+        List<(DateOnly Date, double CloseRaw, double AdjFactor, long Vol)> bars,
+        ScreenerQuery q,
+        int windowDays,
+        List<DateOnly> recentMarketDates,
+        TtmDivAgg? ttmDiv,
+        string? pendingPlan,
+        FinancialRecord? fin)
+    {
+        if (bars.Count < 65 || recentMarketDates.Count == 0) return null;
+
+        // 1. Fast-fail on dividend & financial filters first
+        decimal? latestClose = stock.LatestClose ?? (decimal)bars[^1].CloseRaw;
+        double? ttmYield = null;
+        double? ttmTotalYi = null;
+        int ttmCount = ttmDiv?.Count ?? 0;
+        if (ttmDiv is not null)
+        {
+            if (ttmDiv.TotalCashYuan > 0 && stock.TotalCapYuan is > 0)
+            {
+                ttmYield = Math.Round(ttmDiv.TotalCashYuan / (double)stock.TotalCapYuan.Value * 100.0, 2);
+                ttmTotalYi = Math.Round(ttmDiv.TotalCashYuan / 1e8, 2);
+            }
+            else if (ttmDiv.CashPerShare > 0 && latestClose is > 0)
+            {
+                ttmYield = Math.Round(ttmDiv.CashPerShare / (double)latestClose.Value * 100.0, 2);
+            }
+        }
+
+        double? ToYi(decimal? v) => v.HasValue ? Math.Round((double)v.Value / 1e8, 2) : null;
+        double? fcfYi = ToYi(fin?.FreeCashFlowYuan);
+        double? netCashYi = ToYi(fin?.NetCashYuan);
+        double? cashToShort = fin?.CashToShortDebt is not null ? (double)fin.CashToShortDebt.Value : null;
+        double? roeDeduct = fin?.RoeDeductPct is not null ? (double)fin.RoeDeductPct.Value : null;
+        double? goodwillPct = fin?.GoodwillYuan is not null && fin.TotalEquityYuan is > 0
+            ? Math.Round((double)(fin.GoodwillYuan.Value / fin.TotalEquityYuan.Value) * 100.0, 2)
+            : null;
+
+        if (q.MinTtmYieldPct > 0 && (ttmYield ?? 0) < q.MinTtmYieldPct) return null;
+        if (q.RequirePositiveFcf && (fcfYi ?? -1) <= 0) return null;
+        if (q.RequireCashCoverShortDebt && (cashToShort ?? 0) < 1.0) return null;
+        if (q.RequireNetCashPositive && (netCashYi ?? -1) <= 0) return null;
+        if (q.RequirePositiveDeductProfit && (roeDeduct ?? -1) <= 0) return null;
+        if (q.MaxGoodwillToEquityPct.HasValue && (goodwillPct ?? 0) > q.MaxGoodwillToEquityPct.Value) return null;
+
+        // 2. Determine market window cutoff date (excludes suspended / stale stocks)
+        int maxIdx = Math.Min(windowDays, recentMarketDates.Count) - 1;
+        var windowMinDate = recentMarketDates[maxIdx];
+        if (bars[^1].Date < windowMinDate) return null;
+
+        // 3. Precompute adjusted closes & MA60 once
+        int n = bars.Count;
+        double latestAdj = bars[n - 1].AdjFactor;
+        double[] adjCloses = new double[n];
+        for (int i = 0; i < n; i++)
+            adjCloses[i] = bars[i].CloseRaw * bars[i].AdjFactor;
+
+        double?[] ma60 = new double?[n];
+        double sum = 0;
+        for (int i = 0; i < n; i++)
+        {
+            sum += adjCloses[i];
+            if (i >= 60) sum -= adjCloses[i - 60];
+            if (i >= 59) ma60[i] = sum / 60.0;
+        }
+
+        // 4. Scan backwards over every bar t in the last N market trading days; pick the most recent qualifying trigger day
+        int matchedIdx = -1;
+        int matchedDaysBelow = 0;
+        double? matchedBreakRet = null;
+        double? matchedMa60Slope = null;
+        double? matchedDrawdown = null;
+        double? matchedPercentile = null;
+        double? matchedVolRatio = null;
+
+        for (int t = n - 1; t >= 60; t--)
+        {
+            if (bars[t].Date < windowMinDate) break;
+            if (!ma60[t].HasValue || !ma60[t - 1].HasValue) continue;
+
+            // Fresh MA60 breakout strictly on day t
+            if (!(adjCloses[t] >= ma60[t]!.Value && adjCloses[t - 1] < ma60[t - 1]!.Value))
+                continue;
+
+            // Consecutive days below MA60 immediately before day t
+            int daysBelow = 0;
+            for (int i = t - 1; i >= 59; i--)
+            {
+                if (ma60[i].HasValue && adjCloses[i] < ma60[i]!.Value) daysBelow++;
+                else break;
+            }
+            if (q.MinDaysBelowMa60 > 0 && daysBelow < q.MinDaysBelowMa60) continue;
+
+            // Breakout-day return %
+            double? breakRet = adjCloses[t - 1] > 0
+                ? Math.Round((adjCloses[t] - adjCloses[t - 1]) / adjCloses[t - 1] * 100.0, 2)
+                : null;
+            if (q.MaxBreakDayRetPct is > 0 && (breakRet is null || breakRet <= 0 || breakRet > q.MaxBreakDayRetPct.Value))
+                continue;
+
+            // MA60 20-day slope as of day t
+            double? slope20d = null;
+            if (t >= 79 && ma60[t] is > 0 && ma60[t - 20] is > 0)
+                slope20d = Math.Round((ma60[t]!.Value - ma60[t - 20]!.Value) / ma60[t - 20]!.Value * 100.0, 2);
+            if (q.MinMa60SlopePct.HasValue && (slope20d ?? -999) < q.MinMa60SlopePct.Value) continue;
+            if (q.MaxMa60SlopePct.HasValue && (slope20d ?? 999) > q.MaxMa60SlopePct.Value) continue;
+
+            // Drawdown from N-day high strictly as of day t
+            int winStart = Math.Max(0, t - q.HighLookbackDays + 1);
+            double winHigh = double.MinValue, winLow = double.MaxValue;
+            for (int i = winStart; i <= t; i++)
+            {
+                if (adjCloses[i] > winHigh) winHigh = adjCloses[i];
+                if (adjCloses[i] < winLow) winLow = adjCloses[i];
+            }
+            double? dd = winHigh > 0 ? Math.Round((winHigh - adjCloses[t]) / winHigh * 100.0, 2) : null;
+            if (q.MinDrawdownPct > 0 && (dd ?? 0) < q.MinDrawdownPct) continue;
+
+            // 5-day volume ratio on breakout day t
+            double? volRatio = null;
+            if (t >= 5)
+            {
+                double avg5 = 0;
+                for (int i = t - 5; i < t; i++) avg5 += bars[i].Vol;
+                avg5 /= 5.0;
+                if (avg5 > 0) volRatio = Math.Round(bars[t].Vol / avg5, 2);
+            }
+            if (q.MinVolRatio > 0 && (volRatio ?? 0) < q.MinVolRatio) continue;
+
+            matchedIdx = t;
+            matchedDaysBelow = daysBelow;
+            matchedBreakRet = breakRet;
+            matchedMa60Slope = slope20d;
+            matchedDrawdown = dd;
+            matchedPercentile = winHigh > winLow ? Math.Round((adjCloses[t] - winLow) / (winHigh - winLow) * 100.0, 1) : null;
+            matchedVolRatio = volRatio;
+            break; // Most recent qualifying trigger day within window
+        }
+
+        if (matchedIdx < 0) return null;
+
+        var triggerDate = bars[matchedIdx].Date;
+        int marketDaysAgo = recentMarketDates.IndexOf(triggerDate);
+        if (marketDaysAgo < 0) marketDaysAgo = (n - 1) - matchedIdx;
+
+        double lastAdjClose = adjCloses[n - 1];
+        double? lastMa60 = ma60[n - 1];
+        double? lastMa60Qfq = lastMa60.HasValue && latestAdj > 0 ? Math.Round(lastMa60.Value / latestAdj, 2) : null;
+        double? aboveMa60Pct = lastMa60 is > 0 ? Math.Round((lastAdjClose - lastMa60.Value) / lastMa60.Value * 100.0, 2) : null;
+        double? retSinceTrigger = adjCloses[matchedIdx] > 0
+            ? Math.Round((lastAdjClose - adjCloses[matchedIdx]) / adjCloses[matchedIdx] * 100.0, 2)
+            : null;
+
+        string breakoutTag = marketDaysAgo == 0
+            ? $"最新日触发({triggerDate:MM-dd})"
+            : $"{triggerDate:MM-dd} 触发({marketDaysAgo}日前)";
+
+        string entryStatusTag = marketDaysAgo == 0
+            ? "🆕 最新日刚触发"
+            : aboveMa60Pct is >= 0
+                ? (retSinceTrigger is <= 3.5 ? "🟢 站稳买点区" : "🔴 已拉离勿追")
+                : (aboveMa60Pct is >= -3.0 ? "🟡 轻度回踩MA60" : "⚠️ 已破位慎入");
+
+        double? fcfToDiv = fin?.FreeCashFlowYuan is not null && ttmDiv?.TotalCashYuan is > 0
+            ? Math.Round((double)fin.FreeCashFlowYuan.Value / ttmDiv.TotalCashYuan, 2)
+            : null;
+
+        return new ScreenerRow(
+            stock.Secucode,
+            stock.Symbol,
+            stock.Name,
+            stock.Board,
+            stock.Industry,
+            stock.IsSt,
+            bars[n - 1].Date,
+            latestClose,
+            stock.TotalCapYuan.HasValue ? Math.Round(stock.TotalCapYuan.Value / 100_000_000m, 2) : null,
+            stock.PeTtm,
+            stock.Pb,
+            lastMa60Qfq,
+            aboveMa60Pct,
+            matchedMa60Slope,
+            matchedDrawdown,
+            matchedPercentile,
+            matchedDaysBelow,
+            marketDaysAgo,
+            breakoutTag,
+            matchedBreakRet,
+            matchedVolRatio,
+            ttmYield,
+            ttmTotalYi,
+            ttmCount,
+            pendingPlan,
+            fin?.ReportDate,
+            roeDeduct,
+            fin?.DeductNetprofitYoyPct is not null ? (double)fin.DeductNetprofitYoyPct.Value : null,
+            fin?.DebtToAssetPct is not null ? (double)fin.DebtToAssetPct.Value : null,
+            ToYi(fin?.MonetaryFundsYuan),
+            ToYi(fin?.InterestBearingDebtYuan),
+            netCashYi,
+            cashToShort,
+            fcfYi,
+            fcfToDiv,
+            goodwillPct,
+            ToYi(fin?.UnassignedProfitYuan),
+            triggerDate,
+            retSinceTrigger,
+            entryStatusTag
+        );
     }
 
     private static ScreenerRow? BuildScreenerRow(

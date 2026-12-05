@@ -4,7 +4,7 @@ let latestProgressEvent = null;
 let waitingSopAfterSync = false;
 let currentSopReport = null;
 let activeSopPoolKey = null;
-let sopLookbackDays = 1;
+let sopLookbackDays = 3;
 
 const BOARD_LABELS = {
   SH_MAIN: '沪主板',
@@ -176,7 +176,7 @@ function setSopWindow(days) {
 async function loadSopReport(scrollIntoView = false) {
   const sec = document.getElementById('sopSection');
   sec.classList.remove('hidden');
-  const days = sopLookbackDays || 1;
+  const days = sopLookbackDays || 3;
   const label = days === 1 ? '当日触发' : `${days}日内触发`;
   document.getElementById('sopSubtitle').textContent = `正在按「${label}」扫描 PostgreSQL 19 选股池...`;
 

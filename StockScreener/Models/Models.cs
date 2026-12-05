@@ -185,7 +185,7 @@ public sealed record ScreenerQuery(
     string SortBy = "ttmYield",
     bool SortDesc = true,
     int Limit = 200,
-    int SignalLookbackDays = 1          // 默认 1 = 当日触发；可选 3 = 3日内触发（上限7天）
+    int SignalLookbackDays = 3          // 默认 3 = 3日内触发；可选 1 = 当日触发（上限7天）
 );
 
 public sealed record ScreenerRow(
@@ -314,5 +314,5 @@ public sealed record SopReportResponse(
     string GateAdvice,
     List<SopPoolResult> Pools,
     double ElapsedMs,
-    int LookbackDays = 1
+    int LookbackDays = 3
 );

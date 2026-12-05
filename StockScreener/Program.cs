@@ -149,7 +149,7 @@ app.MapGet("/api/sop/report", async (
     ScreenerService screener,
     CancellationToken ct) =>
 {
-    int winDays = Math.Clamp(lookbackDays ?? 1, 1, 7);
+    int winDays = Math.Clamp(lookbackDays ?? 3, 1, 7);
     var sw = System.Diagnostics.Stopwatch.StartNew();
     var targetDate = await client.GetLatestClosedTradeDateAsync(ct);
     var macroOv = await macro.GetMacroOverviewAsync(ct);

@@ -235,7 +235,7 @@ function setBoards(allowed) {
 }
 
 function syncSignalWindowButtons() {
-  const days = parseInt(document.getElementById('fSignalLookbackDays').value, 10) || 1;
+  const days = parseInt(document.getElementById('fSignalLookbackDays').value, 10) || 3;
   document.querySelectorAll('#signalWindowGroup .seg-btn').forEach(btn => {
     btn.classList.toggle('active', Number(btn.dataset.days) === days);
   });
@@ -342,7 +342,7 @@ async function runScreener() {
   const query = {
     boards,
     breakoutMode: document.getElementById('fBreakoutMode').value,
-    signalLookbackDays: parseInt(document.getElementById('fSignalLookbackDays').value, 10) || 1,
+    signalLookbackDays: parseInt(document.getElementById('fSignalLookbackDays').value, 10) || 3,
     minDrawdownPct: parseFloat(document.getElementById('fMinDrawdown').value) || 0,
     highLookbackDays: parseInt(document.getElementById('fHighLookback').value, 10) || 250,
     minDaysBelowMa60: parseInt(document.getElementById('fMinDaysBelow').value, 10) || 0,

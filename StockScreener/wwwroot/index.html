@@ -76,13 +76,13 @@
           </div>
 
           <div class="field">
-            <label>触发窗口 <span title="当日触发=仅最新1个交易日满足模型；3日内触发=近3个交易日任一天满足即显示">ⓘ</span></label>
+            <label>触发窗口 <span title="3日内触发(默认)=近3个交易日任一天满足模型即显示（当日新触发排最前）；当日触发=仅最新1个交易日">ⓘ</span></label>
             <div class="seg-group" id="signalWindowGroup">
-              <button type="button" class="seg-btn active" data-days="1" onclick="setSignalWindow(1)">当日触发</button>
-              <button type="button" class="seg-btn" data-days="3" onclick="setSignalWindow(3)">3日内触发</button>
+              <button type="button" class="seg-btn" data-days="1" onclick="setSignalWindow(1)">当日触发</button>
+              <button type="button" class="seg-btn active" data-days="3" onclick="setSignalWindow(3)">3日内触发</button>
             </div>
             <input type="hidden" id="fBreakoutMode" value="ANY_WITHIN_ND" />
-            <input type="hidden" id="fSignalLookbackDays" value="1" />
+            <input type="hidden" id="fSignalLookbackDays" value="3" />
           </div>
 
           <div class="field">
@@ -129,8 +129,8 @@
           <div class="field">
             <label>排序方式</label>
             <select id="fSortBy">
-              <option value="triggerDate">触发日期（最新优先）</option>
-              <option value="ttmYield" selected>TTM 股息率（高→低）</option>
+              <option value="triggerDate" selected>触发日期（最新优先）</option>
+              <option value="ttmYield">TTM 股息率（高→低）</option>
               <option value="drawdown">距高点回撤（深→浅）</option>
               <option value="daysBelow">筑底时长（长→短）</option>
               <option value="volRatio">突破量比（高→低）</option>
@@ -353,6 +353,6 @@
   </aside>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/app.js?v=light7"></script>
+  <script src="/app.js?v=light8"></script>
 </body>
 </html>

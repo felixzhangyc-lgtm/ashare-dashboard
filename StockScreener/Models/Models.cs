@@ -253,3 +253,61 @@ public sealed record StockDetailResponse(
     List<DividendRecord> Dividends,
     List<FinancialRecord> Financials
 );
+
+public sealed record MacroTableStat(
+    string TableName,
+    string Label,
+    long RowCount,
+    DateOnly? EarliestDate,
+    DateOnly? LatestDate
+);
+
+public sealed record MacroOverviewStats(
+    long TotalMacroRows,
+    List<MacroTableStat> Tables,
+    MacroRegimeBadge LatestRegime
+);
+
+public sealed record SchedulerSlotInfo(
+    string TimeBeijing,
+    string JobType,
+    string ScopeLabel,
+    string Purpose
+);
+
+public sealed record SchedulerStatusResponse(
+    bool Enabled,
+    string? NextSlotTime,
+    string? NextRunBeijing,
+    string? CountdownText,
+    DateTimeOffset? LastRunAt,
+    string? LastTriggeredSlot,
+    string? LastRunJobType,
+    string? LastRunStatus,
+    string? LastRunMessage,
+    List<SchedulerSlotInfo> Slots
+);
+
+public sealed record SchedulerToggleRequest(bool Enabled);
+
+public sealed record SopPoolResult(
+    string Key,
+    string Title,
+    string Subtitle,
+    int Priority,
+    bool Recommended,
+    int TotalMatched,
+    List<ScreenerRow> Rows
+);
+
+public sealed record SopReportResponse(
+    DateOnly TargetClosedDate,
+    DateOnly? MacroLatestDate,
+    bool MacroUpToDate,
+    DateOnly? StockLatestDate,
+    bool StockUpToDate,
+    MacroRegimeBadge MacroGate,
+    string GateAdvice,
+    List<SopPoolResult> Pools,
+    double ElapsedMs
+);

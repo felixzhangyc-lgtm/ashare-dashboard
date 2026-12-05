@@ -13,7 +13,7 @@ let sseSource = null;
 let lastSyncStatus = 'IDLE';
 
 document.addEventListener('DOMContentLoaded', () => {
-  document.querySelectorAll('.tab-btn').forEach(btn => {
+  document.querySelectorAll('.tab-btn[data-tab]').forEach(btn => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
   document.getElementById('fSearch').addEventListener('keydown', e => {
@@ -24,6 +24,9 @@ document.addEventListener('DOMContentLoaded', () => {
   loadOverview();
   connectSse();
   runScreener();
+
+  const qStock = new URLSearchParams(window.location.search).get('stock');
+  if (qStock) openStockDetail(qStock);
 });
 
 function switchTab(tabName) {

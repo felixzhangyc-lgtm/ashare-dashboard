@@ -47,6 +47,50 @@ public sealed class MarketFetchClient : IDisposable
         return nowShanghai.TimeOfDay < new TimeSpan(15, 5, 0) ? today.AddDays(-1) : today;
     }
 
+    /// <summary>
+    /// 探测 A 股真实最新已收盘交易日（严格遵循 15:05 收盘线，自动跳过周末与法定节假日）。
+    /// 优先用轻量级腾讯上证指数快照探测真实交易日；离线/超时则自动回退到最近工作日。
+    /// </summary>
+    public async Task<DateOnly> GetLatestClosedTradeDateAsync(CancellationToken ct = default)
+    {
+        var cutoff = GetMaxClosedTradeDate();
+        var fallback = cutoff;
+        while (fallback.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
+            fallback = fallback.AddDays(-1);
+
+        try
+        {
+            using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            probeCts.CancelAfter(TimeSpan.FromSeconds(4));
+            using var req = new HttpRequestMessage(HttpMethod.Get, "https://qt.gtimg.cn/q=sh000001");
+            req.Headers.TryAddWithoutValidation("Referer", "https://gu.qq.com/");
+            using var resp = await _http.SendAsync(req, probeCts.Token);
+            if (resp.IsSuccessStatusCode)
+            {
+                var bytes = await resp.Content.ReadAsByteArrayAsync(probeCts.Token);
+                string text = Encoding.ASCII.GetString(bytes);
+                int q1 = text.IndexOf('"');
+                int q2 = text.LastIndexOf('"');
+                if (q1 >= 0 && q2 > q1)
+                {
+                    var parts = text[(q1 + 1)..q2].Split('~');
+                    if (parts.Length > 30 && parts[30].Length >= 8 &&
+                        DateOnly.TryParseExact(parts[30][..8], "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var exchangeDate))
+                    {
+                        if (exchangeDate <= cutoff)
+                            return exchangeDate;
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Offline or timeout: use weekday-adjusted cutoff
+        }
+
+        return fallback;
+    }
+
     public static (string Exchange, string Board, string Secucode)? ClassifyAShare(string symbol, int? emMarket = null)
     {
         symbol = symbol.Trim();

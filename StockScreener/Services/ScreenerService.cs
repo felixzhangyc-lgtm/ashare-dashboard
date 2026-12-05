@@ -310,39 +310,46 @@ public sealed class ScreenerService
             if (!hasRegime && !turnMa20.HasValue)
                 return new MacroRegimeBadge(false, null, null, null, null, null, null, null, null, "UNKNOWN", "无宏观数据", "未检测到原牛熊看板 CSV");
 
-            // Compute empirically verified Anti-Overheat Gate (from 6,038-event backtest)
-            string gateStatus, gateLabel, gateDetail;
-            if ((turnMa20 is > 2.2) || (score is >= 60))
-            {
-                gateStatus = "RED_OVERHEAT";
-                gateLabel = "🔴 过热禁买区";
-                gateDetail = $"全A换手MA20={turnMa20?.ToString("F2") ?? "-"}%（阈值≤2.2%），景气分={score?.ToString("F1") ?? "-"}（阈值<55~60）。历史实证过热期MA60滞涨突破60日胜率仅25%~35%，建议暂停新开仓。";
-            }
-            else if (score is >= 55)
-            {
-                gateStatus = "AMBER_WATCH";
-                gateLabel = "🟡 景气偏高·谨慎";
-                gateDetail = $"景气分={score:F1}（处于55~60过渡区），全A换手MA20={turnMa20?.ToString("F2") ?? "-"}%。仅建议精选C2极高息低估标的并严控仓位。";
-            }
-            else if ((turnMa20 is <= 1.4) && (score is null or < 50))
-            {
-                gateStatus = "GREEN_ICE";
-                gateLabel = "🟢 地量冰点·重击区";
-                gateDetail = $"全A换手MA20={turnMa20:F2}%（≤1.4%地量区）且景气分={score?.ToString("F1") ?? "-"}（<50）。历史实证适用 C5/C2/C3 狙击模型，60日胜率65%~72%。";
-            }
-            else
-            {
-                gateStatus = "GREEN_OK";
-                gateLabel = "🟢 闸门绿灯·允许开仓";
-                gateDetail = $"全A换手MA20={turnMa20?.ToString("F2") ?? "-"}%（≤2.2%）且景气分={score?.ToString("F1") ?? "-"}（<55），非过热区间。适用 C2 高息排雷主力 / C3 净现金盾牌 / C1 宽池守门。";
-            }
-
-            return new MacroRegimeBadge(true, regDate, score, scoreMa5, state, signal, pulse, turnDate, turnMa20, gateStatus, gateLabel, gateDetail);
+            return BuildMacroGateBadge(regDate, score, scoreMa5, state, signal, pulse, turnDate, turnMa20);
         }
         catch
         {
             return new MacroRegimeBadge(false, null, null, null, null, null, null, null, null, "UNKNOWN", "读取失败", "");
         }
+    }
+
+    public static MacroRegimeBadge BuildMacroGateBadge(
+        string? regDate, double? score, double? scoreMa5, string? state, string? signal, string? pulse,
+        string? turnDate, double? turnMa20)
+    {
+        // Compute empirically verified Anti-Overheat Gate (from 6,038-event backtest)
+        string gateStatus, gateLabel, gateDetail;
+        if ((turnMa20 is > 2.2) || (score is >= 60))
+        {
+            gateStatus = "RED_OVERHEAT";
+            gateLabel = "🔴 过热禁买区";
+            gateDetail = $"全A换手MA20={turnMa20?.ToString("F2") ?? "-"}%（阈值≤2.2%），景气分={score?.ToString("F1") ?? "-"}（阈值<55~60）。历史实证过热期MA60滞涨突破60日胜率仅25%~35%，建议暂停新开仓。";
+        }
+        else if (score is >= 55)
+        {
+            gateStatus = "AMBER_WATCH";
+            gateLabel = "🟡 景气偏高·谨慎";
+            gateDetail = $"景气分={score:F1}（处于55~60过渡区），全A换手MA20={turnMa20?.ToString("F2") ?? "-"}%。仅建议精选C2极高息低估标的并严控仓位。";
+        }
+        else if ((turnMa20 is <= 1.4) && (score is null or < 50))
+        {
+            gateStatus = "GREEN_ICE";
+            gateLabel = "🟢 地量冰点·重击区";
+            gateDetail = $"全A换手MA20={turnMa20:F2}%（≤1.4%地量区）且景气分={score?.ToString("F1") ?? "-"}（<50）。历史实证适用 C5/C2/C3 狙击模型，60日胜率65%~72%。";
+        }
+        else
+        {
+            gateStatus = "GREEN_OK";
+            gateLabel = "🟢 闸门绿灯·允许开仓";
+            gateDetail = $"全A换手MA20={turnMa20?.ToString("F2") ?? "-"}%（≤2.2%）且景气分={score?.ToString("F1") ?? "-"}（<55），非过热区间。适用 C2 高息排雷主力 / C3 净现金盾牌 / C1 宽池守门。";
+        }
+
+        return new MacroRegimeBadge(true, regDate, score, scoreMa5, state, signal, pulse, turnDate, turnMa20, gateStatus, gateLabel, gateDetail);
     }
 
     private static (string[]? Header, string[]? Last) ReadCsvHeaderAndLast(string path)

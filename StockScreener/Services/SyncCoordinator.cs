@@ -9,6 +9,7 @@ public sealed class SyncCoordinator
     private readonly DatabaseService _db;
     private readonly MarketFetchClient _client;
     private readonly AdjFactorCalculator _adjCalc;
+    private readonly MacroDataService _macro;
 
     private readonly object _stateLock = new();
     private readonly ConcurrentDictionary<Guid, Channel<SyncProgressEvent>> _subscribers = new();
@@ -21,11 +22,12 @@ public sealed class SyncCoordinator
         0, 0, 0, 0, "等待手动触发同步任务",
         null, null, 0, null, []);
 
-    public SyncCoordinator(DatabaseService db, MarketFetchClient client, AdjFactorCalculator adjCalc)
+    public SyncCoordinator(DatabaseService db, MarketFetchClient client, AdjFactorCalculator adjCalc, MacroDataService macro)
     {
         _db = db;
         _client = client;
         _adjCalc = adjCalc;
+        _macro = macro;
     }
 
     public SyncProgressEvent GetSnapshot()
@@ -155,6 +157,35 @@ public sealed class SyncCoordinator
                     await RunAdjFactorAsync(null, ct);
                     break;
 
+                case "MACRO_IMPORT_PG":
+                    UpdateState("RUNNING", "MACRO_IMPORT", "导入四维牛熊历史到 PG 19", 7, 0, 0, "正在将本地 outputs/ 四维牛熊全部 CSV 转换导入 PostgreSQL 19...", null);
+                    Log("INFO", "开始将本地四维牛熊 7 组数据转换导入 PostgreSQL 19...");
+                    await _macro.ImportAllMacroCsvsToPgAsync(Log, (done, total, msg) =>
+                        UpdateState("RUNNING", "MACRO_IMPORT", "导入四维牛熊历史到 PG 19", total, done, 0, msg, null), ct);
+                    break;
+
+                case "MACRO_UPDATE":
+                    UpdateState("RUNNING", "MACRO_UPDATE", "拉取四维牛熊最新数据", 8, 0, 0, "正在联网更新四维牛熊全部 6 张图数据并写入 PostgreSQL 19...", null);
+                    await _macro.RunMarketChartsAndSyncToPgAsync(Log, (done, total, msg) =>
+                        UpdateState("RUNNING", "MACRO_UPDATE", "拉取四维牛熊最新数据", total, done, 0, msg, null), ct);
+                    break;
+
+                case "FULL_DAILY_BOTH":
+                    UpdateState("RUNNING", "MACRO_UPDATE", "① 拉取四维牛熊数据", 8, 0, 0, "阶段 1/2：正在更新四维牛熊全部数据并同步至 PostgreSQL 19...", null);
+                    await _macro.RunMarketChartsAndSyncToPgAsync(Log, (done, total, msg) =>
+                        UpdateState("RUNNING", "MACRO_UPDATE", "① 拉取四维牛熊数据", total, done, 0, msg, null), ct);
+                    Log("INFO", "阶段 2/2：四维牛熊已同步完毕，开始拉取个股当日增量行情、分红与财报...");
+                    await RunStockListAsync(ct);
+                    await RunDailyIncrementalBarsAsync(startDate5Y, maxClosedDate, ct);
+                    await RunDividendsAsync(fullMode: false, startDate5Y, ct);
+                    await RunFinancialsAsync(fullMode: false, startDate5Y, maxClosedDate, ct);
+                    await RunAdjFactorAsync(null, ct);
+                    break;
+
+                case "SMART_INCREMENTAL":
+                    await RunSmartIncrementalAsync(startDate5Y, maxClosedDate, ct);
+                    break;
+
                 default:
                     throw new ArgumentException($"不支持的任务类型：{jobType}");
             }
@@ -185,6 +216,60 @@ public sealed class SyncCoordinator
         var active = await _db.GetActiveSecucodesAsync(ct);
         if (active.Count == 0)
             await RunStockListAsync(ct);
+    }
+
+    private async Task RunSmartIncrementalAsync(DateOnly startDate5Y, DateOnly maxClosedDate, CancellationToken ct)
+    {
+        UpdateState("RUNNING", "SOP_CHECK", "SOP ① 检查数据新鲜度", 2, 0, 0, "正在比对 PostgreSQL 19 与最新已收盘交易日...", null);
+        var targetDate = await _client.GetLatestClosedTradeDateAsync(ct);
+        var macroOv = await _macro.GetMacroOverviewAsync(ct);
+        var stockOv = await _db.GetOverviewStatsAsync(ct);
+
+        var regimeLatest = macroOv.Tables.FirstOrDefault(t => t.TableName == "macro_regime_score")?.LatestDate;
+        var turnLatest = macroOv.Tables.FirstOrDefault(t => t.TableName == "macro_ashare_turnover")?.LatestDate;
+        DateOnly? macroLatest = (regimeLatest, turnLatest) switch
+        {
+            (DateOnly r, DateOnly t) => r < t ? r : t,
+            (DateOnly r, null) => r,
+            (null, DateOnly t) => t,
+            _ => null
+        };
+        DateOnly? stockLatest = stockOv.LatestBarDate;
+
+        bool macroFresh = macroLatest.HasValue && macroLatest.Value >= targetDate;
+        bool stockFresh = stockLatest.HasValue && stockLatest.Value >= targetDate;
+
+        Log("INFO", $"SOP 数据新鲜度检查：最新已收盘交易日 {targetDate:yyyy-MM-dd} ｜ 四维牛熊 PG 日期：{macroLatest?.ToString("yyyy-MM-dd") ?? "空"} ｜ 个股日线 PG 日期：{stockLatest?.ToString("yyyy-MM-dd") ?? "空"}");
+
+        if (macroFresh)
+        {
+            Log("OK", $"✅ 四维牛熊数据已是最新（{macroLatest:yyyy-MM-dd}），自动跳过联网更新。");
+            UpdateState("RUNNING", "SOP_CHECK", "SOP ① 四维牛熊已是最新", 2, 1, 0, $"四维牛熊已是最新（{macroLatest:yyyy-MM-dd}），已跳过", null);
+        }
+        else
+        {
+            Log("INFO", $"检测到四维牛熊落后于 {targetDate:yyyy-MM-dd}，正在拉取最新宏观数据并写入 PostgreSQL 19...");
+            await _macro.RunMarketChartsAndSyncToPgAsync(Log, (done, total, msg) =>
+                UpdateState("RUNNING", "MACRO_UPDATE", "SOP ① 补齐四维牛熊数据", total, done, 0, msg, null), ct);
+        }
+
+        if (stockFresh)
+        {
+            Log("OK", $"✅ 个股日线数据已是最新（{stockLatest:yyyy-MM-dd}），自动跳过联网更新。");
+            UpdateState("RUNNING", "SOP_CHECK", "SOP ① 个股数据已是最新", 2, 2, 0, $"个股日线已是最新（{stockLatest:yyyy-MM-dd}），已跳过", null);
+        }
+        else
+        {
+            Log("INFO", $"检测到个股日线落后于 {targetDate:yyyy-MM-dd}，正在拉取最新个股增量并写入 PostgreSQL 19...");
+            await RunStockListAsync(ct);
+            await RunDailyIncrementalBarsAsync(startDate5Y, maxClosedDate, ct);
+            await RunDividendsAsync(fullMode: false, startDate5Y, ct);
+            await RunFinancialsAsync(fullMode: false, startDate5Y, maxClosedDate, ct);
+            await RunAdjFactorAsync(null, ct);
+        }
+
+        if (macroFresh && stockFresh)
+            Log("OK", $"⚡ 四维牛熊与个股数据均已是最新（{targetDate:yyyy-MM-dd}），已跳过冗余拉取，直接进入扫池环节！");
     }
 
     private async Task RunStockListAsync(CancellationToken ct)

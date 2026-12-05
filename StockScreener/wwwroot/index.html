@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>小笨熊选股系统 v1.0</title>
-  <link rel="stylesheet" href="/styles.css?v=light3" />
+  <link rel="stylesheet" href="/styles.css?v=light5" />
   <script src="/assets/echarts.min.js"></script>
 </head>
 <body>
@@ -17,13 +17,13 @@
       </div>
       <nav class="tabs">
         <button class="tab-btn active" data-tab="screener">🎯 MA60底部突破选股</button>
-        <button class="tab-btn" data-tab="sync">🔄 数据同步中心 <span id="syncRunningDot" class="pulse-dot hidden"></span></button>
+        <a href="/data.html" class="tab-btn" style="text-decoration:none">🗄️ 数据管理中心 <span id="syncRunningDot" class="pulse-dot hidden"></span></a>
       </nav>
     </div>
 
     <div class="topbar-right">
       <div id="macroGateBadge" class="macro-pill hidden"></div>
-      <div id="macroBadge" class="macro-pill hidden" title="只读来自原牛熊看板 outputs/regime-score/chinext_regime_score.csv"></div>
+      <div id="macroBadge" class="macro-pill hidden" title="实时读取自 PostgreSQL 19 (macro_regime_score)"></div>
       <a href="/guide.html" class="btn btn-ghost btn-sm">📖 模型指南</a>
       <a href="/macro-dashboard" target="_blank" class="btn btn-ghost btn-sm">牛熊看板 ↗</a>
     </div>
@@ -39,7 +39,7 @@
     <div class="gp-right">
       <div class="mini-track"><div id="gpFill" class="mini-fill" style="width:0%"></div></div>
       <span id="gpPct" class="mono">0%</span>
-      <button class="btn btn-ghost btn-xs" onclick="switchTab('sync')">查看进度</button>
+      <a href="/data.html" class="btn btn-ghost btn-xs" style="text-decoration:none">查看进度</a>
     </div>
   </div>
 
@@ -353,6 +353,6 @@
   </aside>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/app.js?v=light2"></script>
+  <script src="/app.js?v=light5"></script>
 </body>
 </html>
